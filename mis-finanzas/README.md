@@ -16,16 +16,17 @@ sw.js                   service worker: la app abre sin internet
 icons/                  íconos 192, 512 y apple-touch-icon
 apps-script/Code.gs     puente con Google Sheets y avisos diarios
 .nojekyll               evita que GitHub procese los archivos
+tests/                  pruebas automáticas (no hacen falta para publicar)
+package.json            solo para correr las pruebas
 ```
 
-## 1. Publicar en GitHub Pages
+## 1. Dónde está publicada
 
-1. Crea un repositorio **público** (el plan gratuito de Pages lo exige) llamado, por ejemplo, `mis-finanzas`.
-2. Sube todos los archivos de esta carpeta a la rama `main`.
-3. En el repositorio: Settings > Pages > Source: "Deploy from a branch", rama `main`, carpeta `/ (root)`.
-4. Espera un minuto. La app queda en `https://TU-USUARIO.github.io/mis-finanzas/`.
+La app vive en la carpeta `mis-finanzas/` del repositorio `zoowie.github.io`, así que GitHub Pages la sirve en:
 
-No pongas la clave del script ni la URL en los archivos: se escriben después, dentro de la app.
+**https://zoowie.github.io/mis-finanzas/**
+
+El repositorio es público: nunca pongas la URL del script ni la clave en estos archivos. Se escriben después, dentro de la app, y quedan solo en tu teléfono.
 
 ## 2. Instalar en el iPhone
 
@@ -37,14 +38,16 @@ Importante: en iOS, lo que registres en Safari no pasa a la app instalada (cada 
 
 ## 3. Conectar tu hoja de Google
 
-1. Abre la hoja **Control Finanzas** > Extensiones > Apps Script.
+1. Abre tu hoja (la plantilla **Control Finanzas** o una hoja nueva y vacía) > Extensiones > Apps Script.
 2. Borra lo que haya y pega `apps-script/Code.gs`.
-3. Cambia `CLAVE` (una contraseña larga inventada por ti) y `NTFY_TEMA` (un nombre largo y difícil de adivinar, por ejemplo `finanzas-k39x-pq72-mw`).
+3. Define tu clave y tu tema de avisos. Lo recomendado: en Apps Script, Configuración del proyecto (engranaje) > **Propiedades de la secuencia de comandos** > agrega `CLAVE` (una contraseña larga inventada por ti) y `NTFY_TEMA` (un nombre largo y difícil de adivinar, por ejemplo `finanzas-k39x-pq72-mw`). También puedes escribirlas en las constantes del inicio del código. Mientras la clave siga siendo `CAMBIA-ESTA-CLAVE`, el script rechaza todo.
 4. Implementar > Nueva implementación > tipo **Aplicación web**. Ejecutar como: tú. Quién tiene acceso: **Cualquier usuario**. Autoriza los permisos.
 5. Copia la URL que termina en `/exec`.
 6. En la app: pestaña **Ajustes** > tarjeta "Excel, Google Sheets y avisos". Pega la URL y la clave, y toca **Activar**.
 
-Cada movimiento nuevo, editado o borrado se copia a la hoja unos segundos después. La app reescribe la tabla Movimientos, el saldo inicial, el mes de inicio y las categorías con sus presupuestos. Las fórmulas y los gráficos de Resumen no se tocan.
+Si la hoja está vacía, el script crea solo las pestañas **Movimientos** (encabezados en la fila 4, datos desde la fila 5) y **Resumen** (saldo inicial en C3, mes de inicio en C4, categorías en B32:B43 y presupuestos en F32:F43). Si ya existen, no cambia nada fuera de esas celdas.
+
+Cada movimiento nuevo, editado o borrado se copia a la hoja unos segundos después. Si no hay internet, la app recuerda que quedó algo pendiente y lo reintenta al volver la conexión o al abrirla de nuevo. La app reescribe la tabla Movimientos, el saldo inicial, el mes de inicio y las categorías con sus presupuestos. Las fórmulas y los gráficos de Resumen no se tocan.
 
 ## 4. Avisos en el teléfono (ntfy)
 
@@ -57,7 +60,19 @@ El aviso diario lista las cuotas de Deudas, Servicios y Suscripciones que están
 
 ## Actualizar la app
 
-Sube el nuevo `index.html` y cambia el número de `CACHE` en `sw.js` (por ejemplo `mis-finanzas-v2`) para que el teléfono descargue la versión nueva.
+Sube el nuevo `index.html` y cambia el número de `CACHE` en `sw.js` (por ejemplo de `mis-finanzas-v2` a `mis-finanzas-v3`) para que el teléfono descargue la versión nueva.
+
+## Pruebas
+
+Desde la carpeta `mis-finanzas`:
+
+```
+npm install
+npx playwright install chromium
+npm test
+```
+
+Prueban que la app arranque vacía, que registre y guarde movimientos, la sincronización con Google Sheets (envío, clave incorrecta, URL inválida y reintento sin internet), la exportación a Excel y el script `Code.gs` con una hoja simulada (crea las pestañas, valida la clave y arma los avisos).
 
 ## Límites
 

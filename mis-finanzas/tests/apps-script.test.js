@@ -1,0 +1,136 @@
+// Pruebas del puente con Google Sheets (apps-script/Code.gs) con un Google Sheets simulado.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const CODE = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
+
+function colNum(c) { return c.charCodeAt(0) - 64; }
+function parseA1(a1) {
+  const [a, b] = a1.split(':');
+  const p = s => { const m = /^([A-Z])(\d+)$/.exec(s); return [ +m[2], colNum(m[1]) ]; };
+  const [r1, c1] = p(a); const [r2, c2] = b ? p(b) : [r1, c1];
+  return { r: r1, c: c1, nr: r2 - r1 + 1, nc: c2 - c1 + 1 };
+}
+function makeSheet(name) {
+  const cells = new Map();
+  const sheet = {
+    name, cells,
+    get(r, c) { return cells.get(r + ',' + c); },
+    getRange(a, b, nr, nc) {
+      const g = typeof a === 'string' ? parseA1(a) : { r: a, c: b, nr: nr || 1, nc: nc || 1 };
+      const range = {
+        setValues(v) { assert.strictEqual(v.length, g.nr); v.forEach((row, i) => { assert.strictEqual(row.length, g.nc); row.forEach((x, j) => cells.set((g.r + i) + ',' + (g.c + j), x)); }); return range; },
+        setValue(x) { cells.set(g.r + ',' + g.c, x); return range; },
+        getValues() { const o = []; for (let i = 0; i < g.nr; i++) { const row = []; for (let j = 0; j < g.nc; j++) { const v = cells.get((g.r + i) + ',' + (g.c + j)); row.push(v === undefined ? '' : v); } o.push(row); } return o; },
+        clearContent() { for (let i = 0; i < g.nr; i++) for (let j = 0; j < g.nc; j++) cells.delete((g.r + i) + ',' + (g.c + j)); return range; },
+        setNumberFormat() { return range; }, setFontWeight() { return range; }
+      };
+      return range;
+    },
+    getLastRow() { let m = 0; for (const k of cells.keys()) m = Math.max(m, +k.split(',')[0]); return m; },
+    setFrozenRows() {}
+  };
+  return sheet;
+}
+function load({ props = {}, sheets = [] } = {}) {
+  const book = new Map(sheets.map(n => [n, makeSheet(n)]));
+  const fetches = [];
+  const ctx = {
+    console,
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null }) },
+    SpreadsheetApp: { getActive: () => ({ getSheetByName: n => book.get(n) || null, insertSheet: n => { const s = makeSheet(n); book.set(n, s); return s; } }) },
+    UrlFetchApp: { fetch: (url, opt) => { fetches.push({ url, body: JSON.parse(opt.payload) }); } },
+    Utilities: { formatDate: d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') },
+    ScriptApp: {}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(CODE, ctx);
+  const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
+  return { ctx, book, fetches, post };
+}
+
+const ROWS = [
+  ['1', '2026-12-01', 'Ingreso', 'Sueldo', 'Sueldo', 3000, 'Real', '', '', ''],
+  ['2', '2026-12-05', 'Gasto', 'Deudas', '=HACK()', 150.5, 'Planeado', '', '', 'Celular']
+];
+
+test('rechaza si la clave del script sigue sin definir', () => {
+  const { post } = load({ sheets: [] });
+  assert.deepStrictEqual(post({ token: 'CAMBIA-ESTA-CLAVE', action: 'sync' }), { ok: false, error: 'nokey' });
+});
+
+test('rechaza una clave incorrecta y un cuerpo inválido', () => {
+  const { post, ctx } = load({ props: { CLAVE: 'secreta-larga' } });
+  assert.strictEqual(post({ token: 'otra', action: 'sync' }).error, 'auth');
+  assert.strictEqual(post({ action: 'sync' }).error, 'auth');
+  assert.strictEqual(JSON.parse(ctx.doPost({ postData: { contents: '{no json' } }).text).error, 'json');
+  assert.strictEqual(post({ token: 'secreta-larga', action: 'xyz' }).error, 'accion');
+});
+
+test('con una hoja vacía crea Movimientos y Resumen y escribe los datos', () => {
+  const { post, book } = load({ props: { CLAVE: 'k' } });
+  const r = post({ token: 'k', action: 'sync', rows: ROWS, s0: 500, first: '2026-12-01', cats: ['Ahorro', 'Deudas'], lims: [200, ''] });
+  assert.deepStrictEqual(r, { ok: true });
+  const mov = book.get('Movimientos'), res = book.get('Resumen');
+  assert.ok(mov && res);
+  assert.strictEqual(mov.get(4, 1), 'ID');
+  assert.strictEqual(mov.get(5, 4), 'Sueldo');
+  assert.strictEqual(Object.prototype.toString.call(mov.get(5, 2)), '[object Date]');
+  assert.strictEqual(mov.get(6, 5), '=HACK()');
+  assert.strictEqual(res.get(3, 3), 500);
+  assert.strictEqual(res.get(32, 2), 'Ahorro');
+  assert.strictEqual(res.get(32, 6), 200);
+  assert.strictEqual(res.get(43, 2), '');
+});
+
+test('una sincronización vacía limpia las filas anteriores', () => {
+  const { post, book } = load({ props: { CLAVE: 'k' } });
+  post({ token: 'k', action: 'sync', rows: ROWS, s0: 0, cats: [], lims: [] });
+  post({ token: 'k', action: 'sync', rows: [], s0: 0, cats: [], lims: [] });
+  const mov = book.get('Movimientos');
+  assert.strictEqual(mov.get(5, 1), undefined);
+  assert.strictEqual(mov.get(4, 1), 'ID');
+});
+
+test('no toca hojas existentes de la plantilla salvo las celdas de entrada', () => {
+  const { post, book } = load({ props: { CLAVE: 'k' }, sheets: ['Movimientos', 'Resumen'] });
+  book.get('Resumen').getRange('D10').setValue('fórmula del usuario');
+  post({ token: 'k', action: 'sync', rows: ROWS, s0: 1, cats: [], lims: [] });
+  assert.strictEqual(book.get('Resumen').get(10, 4), 'fórmula del usuario');
+});
+
+test('rechaza fechas mal formadas y más de 995 filas', () => {
+  const { post } = load({ props: { CLAVE: 'k' } });
+  assert.strictEqual(post({ token: 'k', action: 'sync', rows: [['1', '01/12/2026', 'Gasto', 'Otros', '', 1, 'Real', '', '', '']] }).error, 'fecha');
+  const many = Array.from({ length: 996 }, (_, i) => [String(i), '2026-12-01', 'Gasto', 'Otros', '', 1, 'Real', '', '', '']);
+  assert.strictEqual(post({ token: 'k', action: 'sync', rows: many }).error, 'big');
+});
+
+test('el aviso de prueba exige tema de ntfy y lo usa', () => {
+  let s = load({ props: { CLAVE: 'k' } });
+  assert.strictEqual(s.post({ token: 'k', action: 'ping' }).error, 'nontfy');
+  assert.strictEqual(s.fetches.length, 0);
+  s = load({ props: { CLAVE: 'k', NTFY_TEMA: 'tema-privado-xyz' } });
+  assert.deepStrictEqual(s.post({ token: 'k', action: 'ping' }), { ok: true });
+  assert.strictEqual(s.fetches[0].body.topic, 'tema-privado-xyz');
+});
+
+test('el aviso diario lista cuotas planeadas que vencen hoy o mañana', () => {
+  const s = load({ props: { CLAVE: 'k', NTFY_TEMA: 't' } });
+  const d = new Date(), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  const lejos = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 10);
+  s.post({ token: 'k', action: 'sync', rows: [
+    ['1', iso(d), 'Gasto', 'Deudas', 'Cuota celular', 80, 'Planeado', '', '', ''],
+    ['2', iso(lejos), 'Gasto', 'Servicios', 'Luz', 60, 'Planeado', '', '', ''],
+    ['3', iso(d), 'Gasto', 'Ocio', 'Cine', 20, 'Planeado', '', '', '']
+  ] });
+  s.ctx.avisoDiario();
+  assert.strictEqual(s.fetches.length, 1);
+  assert.match(s.fetches[0].body.message, /Hoy · Cuota celular · S\/ 80\.00/);
+  assert.doesNotMatch(s.fetches[0].body.message, /Luz|Cine/);
+});

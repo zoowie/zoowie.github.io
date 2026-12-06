@@ -98,10 +98,10 @@ const addM=(ym,k)=>{let y=+ym.slice(0,4),m=+ym.slice(5)+k-1;y+=Math.floor(m/12);
 const todayS=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const dd=d=>Math.round((new Date(d)-new Date(todayS()))/864e5);
 
-let st,ref=null,timer=null;
+let st;
 const CUOTAS=['Deudas','Servicios','Suscripciones'],NOPAR=['Servicios'];
 const SYS=['Ahorro','Deudas','Otros','Otros ingresos'];
-const DEFC=()=>({I:['Sueldo','Gratificación','Clases','Otros ingresos'],G:[{n:'Ahorro',g:'A'},{n:'Deudas',g:'A'},{n:'Servicios',g:'N'},{n:'Ropa',g:'D'},{n:'Alimentación',g:'N'},{n:'Transporte',g:'N'},{n:'Salud',g:'N'},{n:'Educación',g:'N'},{n:'Hogar',g:'N'},{n:'Ocio',g:'D'},{n:'Suscripciones',g:'D',u:true},{n:'Otros',g:'D'}],v:2});
+const DEFC=()=>({I:['Sueldo','Gratificación','Otros ingresos'],G:[{n:'Ahorro',g:'A'},{n:'Deudas',g:'A'},{n:'Servicios',g:'N'},{n:'Ropa',g:'D'},{n:'Alimentación',g:'N'},{n:'Transporte',g:'N'},{n:'Salud',g:'N'},{n:'Educación',g:'N'},{n:'Hogar',g:'N'},{n:'Ocio',g:'D'},{n:'Suscripciones',g:'D',u:true},{n:'Otros',g:'D'}],v:2});
 function fixCats(c){const d=DEFC();SYS.forEach(n=>{if(n==='Otros ingresos'){if(!c.I.includes(n))c.I.push(n)}else if(!c.G.some(x=>x.n===n))c.G.push(d.G.find(x=>x.n===n))});
   if(!c.v){c.v=2;const x=c.G.find(y=>y.n.toLowerCase()==='suscripciones');if(x)x.u=true;else c.G.splice(Math.max(0,c.G.length-1),0,{n:'Suscripciones',g:'D',u:true})}return c}
 function syncCats(){CATS.I=st.cats.I.slice();CATS.G=st.cats.G.map(c=>c.n);Object.keys(GRP).forEach(k=>delete GRP[k]);Object.keys(USD).forEach(k=>delete USD[k]);st.cats.G.forEach(c=>{GRP[c.n]=c.g;if(c.u)USD[c.n]=1})}
@@ -111,20 +111,25 @@ function norm(o){const b=blank();return {cfg:{...b.cfg,...((o&&o.cfg)||{})},cats
 function load(){try{const r=localStorage.getItem(KEY);if(r)return norm(JSON.parse(r))}catch(e){}return blank()}
 function syncLim(){Object.keys(LIM).forEach(k=>delete LIM[k]);Object.entries(st.cfg.lim||{}).forEach(([k,v])=>{if(+v>0)LIM[k]=+v})}
 function save(){st.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}
-  if(typeof gsKick==='function')gsKick();
-  if(ref){clearTimeout(timer);timer=setTimeout(()=>{ref.set({data:JSON.stringify(st),ts:st.ts}).catch(()=>{})},800)}}
+  if(typeof gsKick==='function')gsKick();}
 st=load();sync();
 
 /* ===== Google Sheets vía Apps Script (un solo sentido: app -> hoja) ===== */
 let gs={on:false,url:'',token:'',busy:false,dirty:false,status:'off',err:'',at:0},gsT=null;
 try{const r=JSON.parse(localStorage.getItem('cf_gs')||'null');if(r){gs.on=!!r.on;gs.url=r.url||'';gs.token=r.token||''}}catch(e){}
 function gsSave(){try{localStorage.setItem('cf_gs',JSON.stringify({on:gs.on,url:gs.url,token:gs.token}))}catch(e){}}
+// Marca persistente de "hay cambios sin copiar a la hoja": sobrevive a cerrar la app antes de sincronizar.
+function gsPend(v){try{v?localStorage.setItem('cf_gs_pend','1'):localStorage.removeItem('cf_gs_pend')}catch(e){}}
+const gsHasPend=()=>{try{return localStorage.getItem('cf_gs_pend')==='1'}catch(e){return false}};
+const gsUrlOk=u=>/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(u);
 function gsMsg(){
   if(!gs.on)return 'Desactivada';
   if(gs.busy)return 'Sincronizando…';
   if(gs.status==='ok')return 'Al día · '+new Date(gs.at).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'});
   if(gs.status==='err'){const c=gs.err;
     if(c==='nocfg')return 'Pega la URL y la clave del script y vuelve a activar.';
+    if(c==='url')return 'La URL debe ser la del script de Google (https://script.google.com/…/exec).';
+    if(c==='nokey')return 'Falta definir la clave dentro del script (CLAVE).';
     if(c==='auth')return 'La clave no coincide con la del script.';
     if(c==='big')return 'Hay más de 990 movimientos; la hoja se queda corta.';
     if(c==='net')return 'Sin conexión o URL incorrecta. Se reintenta al próximo cambio.';
@@ -132,10 +137,10 @@ function gsMsg(){
   return 'Pendiente';
 }
 function gsPaint(){const e=$('#gsst');if(e)e.textContent=gsMsg()}
-function gsKick(){if(!gs.on)return;gs.dirty=true;clearTimeout(gsT);gsT=setTimeout(gsRun,2500)}
+function gsKick(){if(!gs.on)return;gs.dirty=true;gsPend(true);clearTimeout(gsT);gsT=setTimeout(gsRun,2500)}
 async function gsPost(payload){
   let r;
-  try{r=await fetch(gs.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:gs.token,...payload})})}
+  try{r=await fetch(gs.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:gs.token,...payload}),keepalive:true,redirect:'follow'})}
   catch(e){throw {code:'net'}}
   let j;try{j=await r.json()}catch(e){throw {code:'net'}}
   if(!j||!j.ok)throw {code:(j&&j.error)||'error'};
@@ -147,13 +152,14 @@ async function gsRun(){
   gs.busy=true;gs.dirty=false;gsPaint();
   try{
     if(!gs.url||!gs.token)throw {code:'nocfg'};
+    if(!gsUrlOk(gs.url))throw {code:'url'};
     const rows=st.mov.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id-b.id).map(v=>[
       String(v.id),v.d,v.t==='I'?'Ingreso':'Gasto',v.c,String(v.x||''),v.m,v.s==='R'?'Real':'Planeado',
       v.u!==undefined?v.u:'',v.u!==undefined?v.r:'',String(v.n||'')]);
     if(rows.length>990)throw {code:'big'};
     const g=st.cats.G.map(c=>c.n).slice(0,12),first=st.mov.map(v=>v.d).sort()[0]||'';
     await gsPost({action:'sync',rows,s0:st.cfg.s0,first,cats:g,lims:g.map(k=>LIM[k]||'')});
-    gs.status='ok';gs.at=Date.now();gs.err='';
+    gs.status='ok';gs.at=Date.now();gs.err='';if(!gs.dirty)gsPend(false);
   }catch(e){gs.status='err';gs.err=(e&&e.code)||'error'}
   gs.busy=false;gsPaint();
   if(gs.dirty&&gs.status==='ok'){gs.dirty=false;gsKick()}
@@ -164,8 +170,8 @@ async function gsToggle(){
 }
 let gsPing='';
 async function gsTest(){
-  try{if(!gs.url||!gs.token)throw {code:'nocfg'};await gsPost({action:'ping'});gsPing='Aviso de prueba enviado. Revisa la app ntfy.'}
-  catch(e){gsPing=e&&e.code==='nocfg'?'Pega primero la URL y la clave.':e&&e.code==='auth'?'La clave no coincide.':'No se pudo enviar ('+((e&&e.code)||'error')+').'}
+  try{if(!gs.url||!gs.token)throw {code:'nocfg'};if(!gsUrlOk(gs.url))throw {code:'url'};await gsPost({action:'ping'});gsPing='Aviso de prueba enviado. Revisa la app ntfy.'}
+  catch(e){gsPing=e&&e.code==='nocfg'?'Pega primero la URL y la clave.':e&&e.code==='auth'?'La clave no coincide.':e&&e.code==='url'?'La URL no es la del script de Google.':e&&e.code==='nontfy'?'Falta definir NTFY_TEMA dentro del script.':'No se pudo enviar ('+((e&&e.code)||'error')+').'}
 }
 /* xlsx mínimo (sin compresión) */
 const _crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -190,7 +196,7 @@ function buildXlsx(){
   st.mov.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id-b.id).forEach((v,k)=>{const r=k+2,u=v.u!==undefined;
     rows+=`<row r="${r}">`+T(r,0,String(v.id))+N(r,1,serial(v.d),2)+T(r,2,v.t==='I'?'Ingreso':'Gasto')+T(r,3,v.c)+T(r,4,v.x||'')+N(r,5,v.m,3)+T(r,6,v.s==='R'?'Real':'Planeado')+(u?N(r,7,v.u,3)+N(r,8,v.r,4):'')+(v.n?T(r,9,v.n):'')+'</row>'});
   const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="16" customWidth="1"/><col min="2" max="4" width="14" customWidth="1"/><col min="5" max="5" width="40" customWidth="1"/><col min="6" max="10" width="14" customWidth="1"/></cols><sheetData>'+rows+'</sheetData></worksheet>';
-  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/></cellXfs></styleSheet>'.replace('<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>','<numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="0.0000"/></numFmts>').replace('<xf numFmtId="165"','<xf numFmtId="165"');
+  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="0.0000"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/></cellXfs></styleSheet>';
   return zipStore([
     ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
     ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
@@ -289,7 +295,7 @@ function movs(){
     h+=`<div class="item"><div class="row"><div>${esc(v.x)}<div class="mut">${esc(v.c)}${v.a&&gname(v.a)?' → '+esc(gname(v.a)):''} · ${fd(v.d)}${v.u?' · US$ '+v.u.toFixed(2)+' (TC '+v.r+')':''}</div></div><b class="${v.t==='I'?'pos':'neg'}">${v.t==='I'?'+':'-'}${money(v.m)}</b></div><div class="row" style="margin-top:7px"><button class="pill ${v.s==='R'?'r':''}" data-a="tog" data-v="${v.id}">${v.s==='R'?'✓ Real':'Planeado · marcar real'}</button><span><button class="pill" data-a="medit" data-v="${v.id}">Editar</button> <button class="lnk" data-a="del" data-v="${v.id}">${ui.arm===v.id?'¿Seguro? Toca otra vez':(v.ab?'Eliminar abono':'Eliminar')}</button>${v.g&&cnt(v.g)>1?` <button class="lnk" data-a="dels" data-v="${v.g}">${ui.arm==='s'+v.g?'¿Seguro? Toca otra vez':'Eliminar serie ('+cnt(v.g)+')'}</button>`:''}</span></div></div>`});
   if(last)h+='</div>';
   if(!l.length)h+='<div class="card"><span class="mut">'+(st.mov.length?'No hay movimientos con este filtro.':'Aún no hay movimientos. Usa el botón + para agregar ingresos, gastos o cuotas.')+'</span></div>';
-  return h+`<button class="lnk" data-a="reset">${ui.arm==='reset'?'¿Seguro? Toca otra vez para borrar todo':'Borrar todos mis datos'}</button><div class="mut">${ref?'Tus datos se guardan en tu cuenta y se sincronizan entre tus dispositivos.':'Tus datos se guardan solo en este navegador.'}</div>`;
+  return h+`<button class="lnk" data-a="reset">${ui.arm==='reset'?'¿Seguro? Toca otra vez para borrar todo':'Borrar todos mis datos'}</button><div class="mut">Tus datos se guardan solo en este dispositivo${gs.on?' y se copian a tu hoja de Google':''}.</div>`;
 }
 
 function debts(){
@@ -435,7 +441,7 @@ function sheet(){
   <input id="fm" inputmode="decimal" placeholder="${isUsd(f)?'US$ 0.00':deu?(f.dm==='U'?'Monto de la deuda (S/)':'Monto de cada cuota (S/)'):'S/ 0.00'}" value="${esc(f.m)}">${isUsd(f)?`<div class="mut" id="fxl" style="margin-top:6px">${fxText(f)}</div>`:''}
   <div class="chips">${CATS[f.t].map(c=>`<button class="chip ${f.c===c?'on':''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
   ${f.t==='G'&&f.c==='Ahorro'&&st.goals.length?`<span class="lb">Meta de ahorro</span><div class="chips"><button class="chip ${!f.a?'on':''}" data-a="ga" data-v="">General</button>${st.goals.map(g=>`<button class="chip ${f.a===g.id?'on':''}" data-a="ga" data-v="${g.id}">${esc(g.n)}</button>`).join('')}</div>`:''}
-  <input id="fx" placeholder=""${deu?'Nombre de la deuda (ej. Celular)':'Descripción (opcional)'}" value="${esc(f.x)}">
+  <input id="fx" placeholder="${deu?'Nombre de la deuda (ej. Celular)':'Descripción (opcional)'}" value="${esc(f.x)}">
   <span class="lb">${deu&&f.dm==='U'?'Fecha de vencimiento':single?'Fecha':'Fecha del primer movimiento'}</span><input id="fd" type="date" value="${esc(f.d)}">
   ${deu?`<div class="seg" style="margin-top:10px"><button class="${f.dm==='U'?'on':''}" data-a="dm" data-v="U">Pago único</button><button class="${f.dm!=='U'?'on':''}" data-a="dm" data-v="C">En cuotas</button></div>${f.dm==='U'?'':`<div class="two"><div><span class="lb">Empieza en la cuota</span><input id="fc0" inputmode="numeric" value="${esc(f.c0)}"></div><div><span class="lb">De un total de</span><input id="fct" inputmode="numeric" value="${esc(f.ct)}"></div></div>`}`:`<div class="seg" style="margin-top:10px"><button class="${f.r==='1'?'on':''}" data-a="rep" data-v="1">Una vez</button><button class="${f.r==='M'?'on':''}" data-a="rep" data-v="M">Cada mes</button></div>${f.r==='M'?`<span class="lb">Número de meses</span><input id="fn" inputmode="numeric" value="${esc(f.n)}">`:''}`}
   ${single?`<div class="seg" style="margin-top:10px"><button class="${f.s==='R'?'on':''}" data-a="est" data-v="R">Ya ocurrió</button><button class="${f.s==='P'?'on':''}" data-a="est" data-v="P">Pendiente</button></div>`:''}
@@ -531,10 +537,10 @@ function act(a,v){const v0=v;
   else if(a==='setx')ui.set=false;
   else if(a==='savecfg'){const n=x=>{const r=parseFloat(String(x).replace(',','.'));return isNaN(r)?0:r};
     const fx=n(ui.cf.fx);let nf=st.cfg.fx;
-    if(fx>0&&Math.abs(fx-nf.r)>1e-9){nf={r:Math.round(fx*10000)/10000,d:todayS()};st.mov.forEach(v=>{if(v.u&&v.s==='P'){v.r=nf.r;v.m=Math.round(v.u*nf.r*100)/100}})}
+    if(fx>0&&Math.abs(fx-nf.r)>1e-9){nf={r:Math.round(fx*10000)/10000,d:todayS()};st.mov.forEach(v=>{if(v.u!==undefined&&v.s==='P'){v.r=nf.r;v.m=Math.round(v.u*nf.r*100)/100}})}
     st.cfg={...st.cfg,s0:n(ui.cf.s0),meta:n(ui.cf.meta)||1000,fx:nf,ok:true};sync();ui.set=false;save()}
   else if(a==='dels'){if(ui.arm==='s'+v){st.mov=st.mov.filter(x=>String(x.g)!==v);ui.arm=null;save()}else ui.arm='s'+v}
-  else if(a==='tog'){const m=st.mov.find(x=>x.id==v);if(m){m.s=m.s==='R'?'P':'R';if(m.s==='R'&&m.u){m.r=st.cfg.fx.r;m.m=Math.round(m.u*m.r*100)/100}save()}}
+  else if(a==='tog'){const m=st.mov.find(x=>x.id==v);if(m){m.s=m.s==='R'?'P':'R';if(m.s==='R'&&m.u!==undefined){m.r=st.cfg.fx.r;m.m=Math.round(m.u*m.r*100)/100}save()}}
   else if(a==='del'){if(ui.arm==+v){removeMov(+v);ui.arm=null;save()}else ui.arm=+v}
   else if(a==='abdel'){if(ui.arm==='ab'+v0){removeMov(+v0);ui.arm=null;save()}else ui.arm='ab'+v0}
   else if(a==='reset'){if(ui.arm==='reset'){st=blank();sync();ui.arm=null;save()}else ui.arm='reset'}
@@ -555,6 +561,10 @@ document.addEventListener('input',e=>{const t=e.target,i=t.id;
   if(M[i]){ui.f[M[i]]=t.value;if(i!=='fx'&&i!=='fd'){const sm=document.querySelector('.sum');if(sm||i==='fn'||i==='fct'||i==='fc0'||i==='fm')refreshSum()}}});
 function refreshSum(){const fx=$('#fxl');if(fx)fx.textContent=fxText(ui.f);const el=$('.sum');if(!el)return;const S=serie(ui.f);if(S.n>1&&S.m>0)el.innerHTML='Se crearán <b>'+S.n+'</b> movimientos planeados, del '+fd(S.d0)+' al '+fd(S.last)+'. Total: <b>'+money(S.total)+'</b>.<br>Márcalos como Real cuando ocurran.'}
 ui.ask=askQueue().length>0;render();
+// Reintenta la copia a Google Sheets al recuperar conexión, al volver a la app o si quedó algo pendiente.
+window.addEventListener('online',()=>{if(gs.on&&(gs.status==='err'||gsHasPend()))gsKick()});
+document.addEventListener('visibilitychange',()=>{if(!gs.on)return;if(document.visibilityState==='hidden'&&gs.dirty){clearTimeout(gsT);gsRun()}else if(document.visibilityState==='visible'&&gsHasPend())gsKick()});
+if(gs.on&&gsHasPend())gsKick();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 </body>

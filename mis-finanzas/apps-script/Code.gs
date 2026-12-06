@@ -2,18 +2,32 @@
  * Mis Finanzas: puente entre la app y esta hoja de Google, más avisos diarios al celular.
  * Pégalo en Extensiones > Apps Script de la hoja "Control Finanzas".
  *
- * 1) Cambia CLAVE y NTFY_TEMA (más abajo).
+ * 1) Define tu clave y tu tema de ntfy. Recomendado: Configuración del proyecto (engranaje) >
+ *    Propiedades de la secuencia de comandos > agrega CLAVE y NTFY_TEMA. Así no quedan escritas en el código.
+ *    También puedes cambiarlas en las dos constantes de abajo.
+ *    Si la hoja está vacía, el script crea solo las pestañas "Movimientos" y "Resumen".
  * 2) Implementar > Nueva implementación > Aplicación web
  *    (Ejecutar como: yo / Quién tiene acceso: cualquier usuario). Copia la URL que termina en /exec.
  * 3) Ejecuta una vez la función instalarAvisoDiario y acepta los permisos.
  */
 
-const CLAVE = 'CAMBIA-ESTA-CLAVE';               // la misma que pegas en Ajustes de la app
-const NTFY_TEMA = 'mis-finanzas-CAMBIA-ESTE-TEMA'; // tema privado de ntfy: largo y difícil de adivinar
+const CLAVE_POR_DEFECTO = 'CAMBIA-ESTA-CLAVE';               // la misma que pegas en Ajustes de la app
+const NTFY_TEMA_POR_DEFECTO = 'mis-finanzas-CAMBIA-ESTE-TEMA'; // tema privado de ntfy: largo y difícil de adivinar
 const TZ = 'America/Lima';
 const HORA_AVISO = 8;                             // hora del aviso diario (Lima)
 const CATEGORIAS_CUOTA = ['Deudas', 'Servicios', 'Suscripciones'];
 const ULTIMA_FILA = 1000;                         // la tabla Movimientos va de la fila 5 a la 1000
+const ENCABEZADOS = ['ID', 'Fecha', 'Tipo', 'Categoría', 'Descripción', 'Monto (S/)', 'Estado', 'Monto US$', 'Tipo de cambio', 'Serie / deuda'];
+
+function prop(nombre, porDefecto) {
+  try {
+    const v = PropertiesService.getScriptProperties().getProperty(nombre);
+    if (v) return String(v).trim();
+  } catch (err) {}
+  return porDefecto;
+}
+function clave() { const c = prop('CLAVE', CLAVE_POR_DEFECTO); return c === 'CAMBIA-ESTA-CLAVE' ? '' : c; }
+function temaNtfy() { const t = prop('NTFY_TEMA', NTFY_TEMA_POR_DEFECTO); return t === 'mis-finanzas-CAMBIA-ESTE-TEMA' ? '' : t; }
 
 function doGet() {
   return ContentService.createTextOutput('Mis Finanzas: script activo');
@@ -22,11 +36,14 @@ function doGet() {
 function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return salida({ ok: false, error: 'json' }); }
-  if (!body || body.token !== CLAVE) return salida({ ok: false, error: 'auth' });
+  const k = clave();
+  if (!k) return salida({ ok: false, error: 'nokey' });
+  if (!body || typeof body.token !== 'string' || body.token !== k) return salida({ ok: false, error: 'auth' });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     if (body.action === 'ping') {
+      if (!temaNtfy()) return salida({ ok: false, error: 'nontfy' });
       avisar('Prueba de aviso', 'Los avisos de Mis Finanzas funcionan.', 3);
       return salida({ ok: true });
     }
@@ -47,16 +64,37 @@ function salida(o) {
 }
 
 function aFecha(s) {
-  const p = String(s).split('-');
-  return new Date(+p[0], +p[1] - 1, +p[2]);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
+  if (!m) throw new Error('fecha');
+  return new Date(+m[1], +m[2] - 1, +m[3]);
+}
+
+// Crea las pestañas que falten para que funcione con una hoja nueva y vacía.
+// Si ya existen (por ejemplo, la plantilla "Control Finanzas"), no las toca.
+function prepararHojas(ss) {
+  let mov = ss.getSheetByName('Movimientos');
+  if (!mov) {
+    mov = ss.insertSheet('Movimientos');
+    mov.getRange('A1').setValue('Movimientos (los escribe la app Mis Finanzas; no edites aquí)');
+    mov.getRange(4, 1, 1, ENCABEZADOS.length).setValues([ENCABEZADOS]).setFontWeight('bold');
+    mov.setFrozenRows(4);
+  }
+  let res = ss.getSheetByName('Resumen');
+  if (!res) {
+    res = ss.insertSheet('Resumen');
+    res.getRange('B3:B4').setValues([['Saldo inicial'], ['Mes de inicio']]);
+    res.getRange('C4').setNumberFormat('mmm yyyy');
+    res.getRange('B31').setValue('Categoría').setFontWeight('bold');
+    res.getRange('F31').setValue('Presupuesto mensual').setFontWeight('bold');
+  }
+  return { mov: mov, res: res };
 }
 
 function sincronizar(b) {
   const ss = SpreadsheetApp.getActive();
-  const mov = ss.getSheetByName('Movimientos');
-  const res = ss.getSheetByName('Resumen');
-  if (!mov || !res) throw new Error('faltan hojas');
-  const filas = b.rows || [];
+  const h = prepararHojas(ss);
+  const mov = h.mov, res = h.res;
+  const filas = Array.isArray(b.rows) ? b.rows : [];
   const n = filas.length;
   if (n > ULTIMA_FILA - 5) throw new Error('big');
 
@@ -84,16 +122,19 @@ function sincronizar(b) {
 /* ---------- Avisos ---------- */
 
 function avisar(titulo, mensaje, prioridad) {
+  const tema = temaNtfy();
+  if (!tema) return;
   UrlFetchApp.fetch('https://ntfy.sh', {
     method: 'post',
     contentType: 'application/json',
-    payload: JSON.stringify({ topic: NTFY_TEMA, title: titulo, message: mensaje, priority: prioridad || 3, tags: ['moneybag'] }),
+    payload: JSON.stringify({ topic: tema, title: titulo, message: mensaje, priority: prioridad || 3, tags: ['moneybag'] }),
     muteHttpExceptions: true
   });
 }
 
 function avisoDiario() {
   const mov = SpreadsheetApp.getActive().getSheetByName('Movimientos');
+  if (!mov) return;
   const ult = mov.getLastRow();
   if (ult < 5) return;
   const datos = mov.getRange(5, 1, ult - 4, 10).getValues();
