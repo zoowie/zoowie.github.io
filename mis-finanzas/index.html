@@ -192,7 +192,7 @@ async function gsToggle(){
 let gsPing='';
 async function gsTest(){
   try{if(!gs.url||!gs.token)throw {code:'nocfg'};if(!gsUrlOk(gs.url))throw {code:'url'};await gsPost({action:'ping'});gsPing='Aviso de prueba enviado. Revisa la app ntfy.'}
-  catch(e){gsPing=e&&e.code==='nocfg'?'Pega primero la URL y la clave.':e&&e.code==='auth'?'La clave no coincide.':e&&e.code==='url'?'La URL no es la del script de Google.':e&&e.code==='nontfy'?'Falta definir NTFY_TEMA dentro del script.':'No se pudo enviar ('+((e&&e.code)||'error')+').'}
+  catch(e){gsPing=e&&e.code==='nocfg'?'Pega primero la URL y la clave.':e&&e.code==='auth'?'La clave no coincide.':e&&e.code==='url'?'La URL no es la del script de Google.':e&&e.code==='nontfy'?'La conexión con tu hoja funciona. Los avisos al celular (ntfy) son opcionales y aún no están activados: si los quieres, define NTFY_TEMA en el script.':'No se pudo enviar ('+((e&&e.code)||'error')+').'}
 }
 /* xlsx mínimo (sin compresión) */
 const _crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();

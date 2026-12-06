@@ -76,7 +76,7 @@ Prueban que la app arranque vacía, que registre y guarde movimientos, la sincro
 
 ## Respaldo y vuelta atrás (rollback)
 
-Antes de cada despliegue se guarda la versión que estaba publicada en una rama de respaldo (por ejemplo `respaldo/mis-finanzas-v1`). Para volver a esa versión:
+Antes de cada despliegue se guarda la versión que estaba publicada en una rama de respaldo (`respaldo/mis-finanzas-v1`, `respaldo/mis-finanzas-v2`, …). Para volver a esa versión:
 
 ```
 git fetch origin respaldo/mis-finanzas-v1
