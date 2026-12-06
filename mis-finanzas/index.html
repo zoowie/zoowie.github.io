@@ -76,6 +76,26 @@ h2{font-size:12px;margin:20px 0 8px;color:var(--mut);text-transform:uppercase;le
 .fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:29px;border:0;background:var(--ac);color:var(--onac);font-size:32px;line-height:1;z-index:4;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .tog{width:100%;display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--tx);font-size:14px;font-weight:700}
 .cmp{display:flex;align-items:flex-end;gap:8px;margin-top:4px}.cmp .m{flex:1;text-align:center;font-size:10px;color:var(--mut)}.cmp .m.sel{color:var(--ac);font-weight:700}.cmp .c{display:flex;gap:3px;align-items:flex-end;justify-content:center;height:90px;margin-bottom:4px}.cmp .c i{display:block;width:12px;min-height:2px;border-radius:3px 3px 0 0}
+/* Ventanas compactas: que todo (incluido Guardar) se vea sin deslizar en teléfonos pequeños */
+.sh{padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));max-height:94%;max-height:94dvh}
+.sh h3{margin:0 0 6px;font-size:16px}
+.sh input,.sh .cfi{padding:8px 10px;margin-top:5px;border-radius:10px}
+.sh #fm{font-size:22px;padding:6px 10px}
+.sh .lb{margin-top:6px;font-size:11.5px}
+.sh .seg button{padding:8px 6px;font-size:13px}
+.sh .seg[style]{margin-top:7px!important}
+.sh .chips{gap:4px;margin:5px 0}
+.sh .chip{padding:5px 9px;font-size:12px}
+.sh .sum{padding:7px 9px;font-size:12px;margin-top:6px;line-height:1.4}
+.sh .mut[style*="margin-top:6px"]{margin-top:4px!important}
+.sh #err{min-height:0;margin-top:4px}
+.sh .pri{margin-top:8px;padding:12px;font-size:15px}
+.sh .pri:last-child,.sh .pri[data-a$="save"]{position:sticky;bottom:0;box-shadow:0 -6px 10px var(--card)}
+.sh .three{display:grid;grid-template-columns:1.3fr .85fr .85fr;gap:6px}
+.sh .two input,.sh .three input{min-width:0}
+.sh .two .lb,.sh .three .lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh input[type=date]{-webkit-appearance:none;appearance:none;min-height:38px}
+.sh .pill.del{padding:10px!important;margin-top:8px!important}
 .dlg{position:fixed;left:14px;right:14px;top:50%;transform:translateY(-50%);max-width:452px;margin:0 auto;z-index:10;background:var(--card);border-radius:20px;padding:20px;text-align:center}.dlg .big{font-size:26px;margin:6px 0}
 </style>
 </head>
@@ -125,7 +145,7 @@ const gsUrlOk=u=>/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(u);
 function gsMsg(){
   if(!gs.on)return 'Desactivada';
   if(gs.busy)return 'Sincronizando…';
-  if(gs.status==='ok')return 'Al día · '+new Date(gs.at).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'});
+  if(gs.status==='ok')return 'Al día · '+new Date(gs.at).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'})+' · se sincroniza sola cada 15 min';
   if(gs.status==='err'){const c=gs.err;
     if(c==='nocfg')return 'Pega la URL y la clave del script y vuelve a activar.';
     if(c==='url')return 'La URL debe ser la del script de Google (https://script.google.com/…/exec).';
@@ -149,7 +169,7 @@ async function gsPost(payload){
 async function gsRun(){
   if(!gs.on)return;
   if(gs.busy){gs.dirty=true;return}
-  gs.busy=true;gs.dirty=false;gsPaint();
+  gs.busy=true;gs.dirty=false;gs.tried=Date.now();gsPaint();
   try{
     if(!gs.url||!gs.token)throw {code:'nocfg'};
     if(!gsUrlOk(gs.url))throw {code:'url'};
@@ -160,6 +180,7 @@ async function gsRun(){
     const g=st.cats.G.map(c=>c.n).slice(0,12),first=st.mov.map(v=>v.d).sort()[0]||'';
     await gsPost({action:'sync',rows,s0:st.cfg.s0,first,cats:g,lims:g.map(k=>LIM[k]||'')});
     gs.status='ok';gs.at=Date.now();gs.err='';if(!gs.dirty)gsPend(false);
+    try{localStorage.setItem('cf_gs_at',String(gs.tried))}catch(e){}
   }catch(e){gs.status='err';gs.err=(e&&e.code)||'error'}
   gs.busy=false;gsPaint();
   if(gs.dirty&&gs.status==='ok'){gs.dirty=false;gsKick()}
@@ -386,10 +407,9 @@ function medSheet(){const e=ui.me,SEG=(k,a,v,t)=>`<button class="${k?'on':''}" d
   return `<div class="ov" data-a="mex"></div><div class="sh"><h3>Editar movimiento</h3>
   <span class="lb">${e.u?'Monto en dólares (US$)':'Monto (S/)'}</span><input id="emm" inputmode="decimal" value="${esc(e.m)}">${e.u?`<div class="mut" style="margin-top:6px">Se convierte a soles con el tipo de cambio actual (${st.cfg.fx.r}) mientras esté pendiente.</div>`:''}
   <span class="lb">Categoría</span><div class="chips">${CATS[e.t].map(c=>`<button class="chip ${e.c===c?'on':''}" data-a="mcat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-  <span class="lb">Descripción</span><input id="emx" value="${esc(e.x)}">
-  <span class="lb">Fecha</span><input id="emd" type="date" value="${esc(e.d)}">
+  <div class="two"><div><span class="lb">Descripción</span><input id="emx" value="${esc(e.x)}"></div><div><span class="lb">Fecha</span><input id="emd" type="date" value="${esc(e.d)}"></div></div>
   <div class="seg" style="margin-top:10px">${SEG(e.s==='R','mest','R','Ya ocurrió')}${SEG(e.s==='P','mest','P','Pendiente')}</div>
-  ${e.n>1?`<span class="lb">Aplicar el nuevo monto y categoría a</span><div class="seg">${SEG(e.sc==='one','msc','one','Solo este')}${SEG(e.sc==='fwd','msc','fwd','Este y los siguientes ('+e.n+')')}</div>`:''}
+  ${e.n>1?`<span class="lb">Aplicar el nuevo monto y categoría a</span><div class="seg">${SEG(e.sc==='one','msc','one','Solo este')}${SEG(e.sc==='fwd','msc','fwd','Este y siguientes ('+e.n+')')}</div>`:''}
   <div id="err"></div><button class="pri" data-a="msave">Guardar</button>
   <button class="pill del" style="width:100%;margin-top:10px;padding:12px" data-a="mdel">${ui.arm==='me'?'¿Seguro? Toca otra vez para eliminar':'Eliminar movimiento'}</button></div>`}
 function debSheet(){const e=ui.de;
@@ -442,8 +462,10 @@ function sheet(){
   <div class="chips">${CATS[f.t].map(c=>`<button class="chip ${f.c===c?'on':''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
   ${f.t==='G'&&f.c==='Ahorro'&&st.goals.length?`<span class="lb">Meta de ahorro</span><div class="chips"><button class="chip ${!f.a?'on':''}" data-a="ga" data-v="">General</button>${st.goals.map(g=>`<button class="chip ${f.a===g.id?'on':''}" data-a="ga" data-v="${g.id}">${esc(g.n)}</button>`).join('')}</div>`:''}
   <input id="fx" placeholder="${deu?'Nombre de la deuda (ej. Celular)':'Descripción (opcional)'}" value="${esc(f.x)}">
-  <span class="lb">${deu&&f.dm==='U'?'Fecha de vencimiento':single?'Fecha':'Fecha del primer movimiento'}</span><input id="fd" type="date" value="${esc(f.d)}">
-  ${deu?`<div class="seg" style="margin-top:10px"><button class="${f.dm==='U'?'on':''}" data-a="dm" data-v="U">Pago único</button><button class="${f.dm!=='U'?'on':''}" data-a="dm" data-v="C">En cuotas</button></div>${f.dm==='U'?'':`<div class="two"><div><span class="lb">Empieza en la cuota</span><input id="fc0" inputmode="numeric" value="${esc(f.c0)}"></div><div><span class="lb">De un total de</span><input id="fct" inputmode="numeric" value="${esc(f.ct)}"></div></div>`}`:`<div class="seg" style="margin-top:10px"><button class="${f.r==='1'?'on':''}" data-a="rep" data-v="1">Una vez</button><button class="${f.r==='M'?'on':''}" data-a="rep" data-v="M">Cada mes</button></div>${f.r==='M'?`<span class="lb">Número de meses</span><input id="fn" inputmode="numeric" value="${esc(f.n)}">`:''}`}
+  ${deu?`<div class="seg" style="margin-top:8px"><button class="${f.dm==='U'?'on':''}" data-a="dm" data-v="U">Pago único</button><button class="${f.dm!=='U'?'on':''}" data-a="dm" data-v="C">En cuotas</button></div>`:`<div class="seg" style="margin-top:8px"><button class="${f.r==='1'?'on':''}" data-a="rep" data-v="1">Una vez</button><button class="${f.r==='M'?'on':''}" data-a="rep" data-v="M">Cada mes</button></div>`}
+  ${deu&&f.dm!=='U'?`<div class="three"><div><span class="lb">Primera cuota</span><input id="fd" type="date" value="${esc(f.d)}"></div><div><span class="lb">Desde n°</span><input id="fc0" inputmode="numeric" value="${esc(f.c0)}"></div><div><span class="lb">Total</span><input id="fct" inputmode="numeric" value="${esc(f.ct)}"></div></div>`
+  :!deu&&f.r==='M'?`<div class="two"><div><span class="lb">Primer movimiento</span><input id="fd" type="date" value="${esc(f.d)}"></div><div><span class="lb">Número de meses</span><input id="fn" inputmode="numeric" value="${esc(f.n)}"></div></div>`
+  :`<span class="lb">${deu?'Fecha de vencimiento':'Fecha'}</span><input id="fd" type="date" value="${esc(f.d)}">`}
   ${single?`<div class="seg" style="margin-top:10px"><button class="${f.s==='R'?'on':''}" data-a="est" data-v="R">Ya ocurrió</button><button class="${f.s==='P'?'on':''}" data-a="est" data-v="P">Pendiente</button></div>`:''}
   ${S.n>1&&S.m>0?`<div class="sum">Se crearán <b>${S.n}</b> movimientos planeados, del ${fd(S.d0)} al ${fd(S.last)}. Total: <b>${money(S.total)}</b>.<br>Márcalos como Real cuando ocurran.</div>`:''}
   <div id="err"></div><button class="pri" data-a="save">Guardar</button></div>`;
@@ -564,7 +586,14 @@ ui.ask=askQueue().length>0;render();
 // Reintenta la copia a Google Sheets al recuperar conexión, al volver a la app o si quedó algo pendiente.
 window.addEventListener('online',()=>{if(gs.on&&(gs.status==='err'||gsHasPend()))gsKick()});
 document.addEventListener('visibilitychange',()=>{if(!gs.on)return;if(document.visibilityState==='hidden'&&gs.dirty){clearTimeout(gsT);gsRun()}else if(document.visibilityState==='visible'&&gsHasPend())gsKick()});
-if(gs.on&&gsHasPend())gsKick();
+// Sincronización automática cada 15 minutos mientras la app está abierta.
+// (iOS no deja que una app web corra en segundo plano: al volver a abrirla, si pasaron 15 min, se sincroniza de inmediato.)
+const GS_AUTO=15*60*1000;
+const gsLastAt=()=>{try{return +localStorage.getItem('cf_gs_at')||0}catch(e){return 0}};
+function gsAuto(){if(gs.on&&!gs.busy&&document.visibilityState!=='hidden'&&Date.now()-Math.max(gsLastAt(),gs.tried||0)>=GS_AUTO-1000)gsRun()}
+setInterval(gsAuto,60*1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')gsAuto()});
+if(gs.on&&gsHasPend())gsKick();else gsAuto();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 </body>

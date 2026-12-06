@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
@@ -26,8 +26,10 @@ test.before(async () => {
 test.after(async () => { await browser.close(); server.close(); });
 
 async function open(opts = {}) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true });
+  const ctx = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...(opts.device ? devices[opts.device] : {}) });
   const page = await ctx.newPage();
+  if (opts.clock) await page.clock.install();
+  if (opts.init) await page.addInitScript(opts.init);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -51,6 +53,11 @@ async function open(opts = {}) {
 async function dismissAvisos(page) {
   const avx = page.locator('.sh .pri[data-a="avx"]');
   if (await avx.count()) await avx.click();
+}
+// Avanza el reloj simulado y deja que respondan las peticiones (que van en tiempo real).
+async function tick(page, ms) {
+  await page.clock.runFor(ms);
+  await new Promise(r => setTimeout(r, 400));
 }
 async function addMovement(page, { tipo = 'G', monto, desc }) {
   await page.click('.tabs .plus');
@@ -210,3 +217,72 @@ test('"Borrar todos mis datos" deja la app vacía otra vez', async () => {
   assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cf_app_v1')).mov.length), 0);
   await ctx.close();
 });
+
+test('Google Sheets: se sincroniza sola cada 15 minutos y al abrir la app', async () => {
+  // Simula una app ya configurada y sincronizada hace 20 minutos.
+  const init = () => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('cf_gs', JSON.stringify({ on: true, url: 'https://script.google.com/macros/s/PRUEBA/exec', token: 'k' }));
+    localStorage.setItem('cf_gs_at', String(Date.now() - 20 * 60 * 1000));
+  };
+  const { ctx, page, posts } = await open({ clock: true, init });
+  await tick(page, 2000);
+  assert.strictEqual(posts.length, 1, 'al abrir, si pasaron 15 min, sincroniza de inmediato');
+  await tick(page, 10 * 60 * 1000);
+  assert.strictEqual(posts.length, 1, 'antes de 15 min no repite');
+  await tick(page, 6 * 60 * 1000);
+  assert.strictEqual(posts.length, 2, 'a los 15 min sincroniza otra vez');
+  await tick(page, 15 * 60 * 1000);
+  assert.strictEqual(posts.length, 3);
+  assert.ok(posts.every(p => p.action === 'sync' && p.token === 'k'));
+  await ctx.close();
+});
+
+test('Google Sheets: con error no insiste cada minuto, espera 15 min', async () => {
+  const init = () => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('cf_gs', JSON.stringify({ on: true, url: 'https://script.google.com/macros/s/PRUEBA/exec', token: 'mala' }));
+  };
+  const { ctx, page, posts } = await open({ clock: true, init, reply: () => ({ ok: false, error: 'auth' }) });
+  await tick(page, 2000);
+  assert.strictEqual(posts.length, 1);
+  await tick(page, 10 * 60 * 1000);
+  assert.strictEqual(posts.length, 1);
+  await tick(page, 6 * 60 * 1000);
+  assert.strictEqual(posts.length, 2);
+  await ctx.close();
+});
+
+for (const device of ['iPhone SE', 'iPhone 13']) {
+  test('en ' + device + ' las ventanas se ven completas sin deslizar', async () => {
+    const { ctx, page } = await open({ device });
+    const fits = async name => {
+      const r = await page.evaluate(() => {
+        const s = document.querySelector('.sh'), btn = [...document.querySelectorAll('.sh .pri')].pop();
+        const b = btn.getBoundingClientRect();
+        return { scroll: s.scrollHeight - s.clientHeight, btnBottom: b.bottom, vh: innerHeight };
+      });
+      assert.ok(r.scroll <= 1, name + ': la ventana necesita deslizar ' + r.scroll + 'px');
+      assert.ok(r.btnBottom <= r.vh, name + ': el botón queda fuera de la pantalla');
+    };
+    const close = () => page.click('.ov', { position: { x: 5, y: 5 } });
+    await page.click('.tabs .plus'); await fits('nuevo gasto');
+    await page.fill('#fm', '100'); await page.click('.sh .seg button[data-a="rep"][data-v="M"]'); await fits('gasto mensual con resumen');
+    await page.click('.sh .chip[data-v="Deudas"]'); await fits('deuda en cuotas');
+    await page.fill('#fx', 'Celular'); await page.click('.sh .pri[data-a="save"]');
+    await page.click('.tabs button[data-v="mov"]');
+    await page.locator('[data-a="medit"]').first().click(); await fits('editar movimiento'); await close();
+    await page.click('.tabs button[data-v="debt"]');
+    await page.locator('[data-a="dedit"]').first().click(); await fits('editar deuda'); await close();
+    await page.click('.tabs button[data-v="home"]');
+    await page.locator('[data-a="ppo"]').first().click(); await fits('pago parcial'); await close();
+    await page.click('.tabs button[data-v="mant"]');
+    await page.click('[data-a="set"]'); await fits('ajustes'); await close();
+    await page.click('[data-a="cnew"]'); await fits('nueva categoría'); await close();
+    await page.click('.tabs button[data-v="sav"]');
+    await page.click('[data-a="gnew"]'); await fits('nueva meta'); await close();
+    await ctx.close();
+  });
+}
