@@ -286,3 +286,13 @@ for (const device of ['iPhone SE', 'iPhone 13']) {
     await ctx.close();
   });
 }
+
+test('"Probar aviso" sin ntfy aclara que la hoja sí está conectada', async () => {
+  const { ctx, page } = await open({ reply: b => b.action === 'ping' ? { ok: false, error: 'nontfy' } : { ok: true } });
+  await page.click('.tabs button[data-v="mant"]');
+  await page.fill('#gsu', SCRIPT_URL);
+  await page.fill('#gst', 'k');
+  await page.click('[data-a="gsping"]');
+  await page.waitForFunction(() => /La conexión con tu hoja funciona/.test(document.body.textContent));
+  await ctx.close();
+});

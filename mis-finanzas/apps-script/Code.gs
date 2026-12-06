@@ -98,6 +98,10 @@ function sincronizar(b) {
   const n = filas.length;
   if (n > ULTIMA_FILA - 5) throw new Error('big');
 
+  // Si la hoja tiene listas desplegables estrictas (por ejemplo Categoría solo con categorías de gasto),
+  // un ingreso como "Sueldo" sería rechazado y la fila quedaría a medias. Se pasan a modo "solo advertir".
+  relajarValidaciones(mov);
+
   // Columnas de texto: ID, Descripción, Serie (así un "=" o un número no se interpreta)
   ['A', 'E', 'J'].forEach(c => mov.getRange(c + '5:' + c + ULTIMA_FILA).setNumberFormat('@'));
   mov.getRange('B5:B' + ULTIMA_FILA).setNumberFormat('dd/mm/yyyy');
@@ -117,6 +121,15 @@ function sincronizar(b) {
   while (cats.length < 12) { cats.push(''); lims.push(''); }
   res.getRange('B32:B43').setValues(cats.map(c => [c]));
   res.getRange('F32:F43').setValues(lims.map(l => [l]));
+}
+
+function relajarValidaciones(mov) {
+  for (let c = 1; c <= 10; c++) {
+    const regla = mov.getRange(5, c).getDataValidation();
+    if (regla && !regla.getAllowInvalid()) {
+      mov.getRange(5, c, ULTIMA_FILA - 4, 1).setDataValidation(regla.copy().setAllowInvalid(true).build());
+    }
+  }
 }
 
 /* ---------- Avisos ---------- */

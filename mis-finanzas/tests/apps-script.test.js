@@ -17,7 +17,7 @@ function parseA1(a1) {
 function makeSheet(name) {
   const cells = new Map();
   const sheet = {
-    name, cells,
+    name, cells, rules: {}, ruleRanges: {},
     get(r, c) { return cells.get(r + ',' + c); },
     getRange(a, b, nr, nc) {
       const g = typeof a === 'string' ? parseA1(a) : { r: a, c: b, nr: nr || 1, nc: nc || 1 };
@@ -26,7 +26,9 @@ function makeSheet(name) {
         setValue(x) { cells.set(g.r + ',' + g.c, x); return range; },
         getValues() { const o = []; for (let i = 0; i < g.nr; i++) { const row = []; for (let j = 0; j < g.nc; j++) { const v = cells.get((g.r + i) + ',' + (g.c + j)); row.push(v === undefined ? '' : v); } o.push(row); } return o; },
         clearContent() { for (let i = 0; i < g.nr; i++) for (let j = 0; j < g.nc; j++) cells.delete((g.r + i) + ',' + (g.c + j)); return range; },
-        setNumberFormat() { return range; }, setFontWeight() { return range; }
+        setNumberFormat() { return range; }, setFontWeight() { return range; },
+        getDataValidation() { return sheet.rules[g.c] || null; },
+        setDataValidation(r) { sheet.rules[g.c] = r; sheet.ruleRanges[g.c] = [g.r, g.nr]; return range; }
       };
       return range;
     },
@@ -133,4 +135,18 @@ test('el aviso diario lista cuotas planeadas que vencen hoy o mañana', () => {
   assert.strictEqual(s.fetches.length, 1);
   assert.match(s.fetches[0].body.message, /Hoy · Cuota celular · S\/ 80\.00/);
   assert.doesNotMatch(s.fetches[0].body.message, /Luz|Cine/);
+});
+
+test('relaja las listas desplegables estrictas para que entren los ingresos', () => {
+  const { post, book } = load({ props: { CLAVE: 'k' }, sheets: ['Movimientos', 'Resumen'] });
+  const regla = allow => ({ allow, getAllowInvalid() { return this.allow; }, copy() { const o = this; return { setAllowInvalid(v) { return { build: () => regla(v) }; } }; } });
+  const mov = book.get('Movimientos');
+  mov.rules[4] = regla(false);   // Categoría estricta
+  mov.rules[3] = regla(true);    // Tipo ya permisivo: no se toca
+  const r = post({ token: 'k', action: 'sync', rows: [['1', '2026-12-15', 'Ingreso', 'Sueldo', 'Sueldo', 3000, 'Planeado', '', '', '']] });
+  assert.deepStrictEqual(r, { ok: true });
+  assert.strictEqual(mov.rules[4].getAllowInvalid(), true);
+  assert.deepStrictEqual(mov.ruleRanges[4], [5, 996]);
+  assert.strictEqual(mov.ruleRanges[3], undefined);
+  assert.strictEqual(mov.get(5, 4), 'Sueldo');
 });
