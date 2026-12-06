@@ -47,7 +47,7 @@ Importante: en iOS, lo que registres en Safari no pasa a la app instalada (cada 
 
 Si la hoja está vacía, el script crea solo las pestañas **Movimientos** (encabezados en la fila 4, datos desde la fila 5) y **Resumen** (saldo inicial en C3, mes de inicio en C4, categorías en B32:B43 y presupuestos en F32:F43). Si ya existen, no cambia nada fuera de esas celdas.
 
-Cada movimiento nuevo, editado o borrado se copia a la hoja unos segundos después. Si no hay internet, la app recuerda que quedó algo pendiente y lo reintenta al volver la conexión o al abrirla de nuevo. La app reescribe la tabla Movimientos, el saldo inicial, el mes de inicio y las categorías con sus presupuestos. Las fórmulas y los gráficos de Resumen no se tocan.
+Cada movimiento nuevo, editado o borrado se copia a la hoja unos segundos después. Además, mientras la app está abierta se sincroniza sola cada 15 minutos (y al abrirla, si pasaron más de 15 minutos desde la última vez). iOS no deja que una app web trabaje con la app cerrada, así que en ese caso se pone al día apenas la abres. Si no hay internet, la app recuerda que quedó algo pendiente y lo reintenta al volver la conexión o al abrirla de nuevo. La app reescribe la tabla Movimientos, el saldo inicial, el mes de inicio y las categorías con sus presupuestos. Las fórmulas y los gráficos de Resumen no se tocan.
 
 ## 4. Avisos en el teléfono (ntfy)
 
@@ -73,6 +73,19 @@ npm test
 ```
 
 Prueban que la app arranque vacía, que registre y guarde movimientos, la sincronización con Google Sheets (envío, clave incorrecta, URL inválida y reintento sin internet), la exportación a Excel y el script `Code.gs` con una hoja simulada (crea las pestañas, valida la clave y arma los avisos).
+
+## Respaldo y vuelta atrás (rollback)
+
+Antes de cada despliegue se guarda la versión que estaba publicada en una rama de respaldo (por ejemplo `respaldo/mis-finanzas-v1`). Para volver a esa versión:
+
+```
+git fetch origin respaldo/mis-finanzas-v1
+git checkout origin/respaldo/mis-finanzas-v1 -- mis-finanzas
+# sube el número de CACHE en mis-finanzas/sw.js para que el teléfono descargue la versión restaurada
+git commit -am "Volver a la versión de respaldo v1" && git push
+```
+
+Tus datos no se pierden al cambiar de versión: viven en el teléfono y en tu hoja de Google.
 
 ## Límites
 
