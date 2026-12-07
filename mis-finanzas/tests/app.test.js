@@ -572,3 +572,51 @@ test('recupera tus datos desde las filas de una hoja restaurada', async () => {
   assert.ok(sent.length && sent[sent.length - 1].rows.length === 4 && sent[sent.length - 1].state, 'vuelve a guardar la copia completa');
   await ctx.close();
 });
+
+// ===== Nuevo diseño (diciembre 2026) =====
+const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+
+test('dentro del mes, lo último que registraste o pagaste aparece primero', async () => {
+  const { ctx, page } = await open();
+  const ym = hoy();
+  // "Luz" se registra primero con fecha posterior; "Taxi" después con fecha anterior.
+  for (const [dia, desc, pend] of [[ym + '-20', 'Luz', true], [ym + '-02', 'Taxi', false]]) {
+    await page.click('.tabs .plus'); await page.fill('#fm', '10'); await page.fill('#fx', desc); await page.fill('#fd', dia);
+    if (pend) await page.click('.sh .seg button[data-a="est"][data-v="P"]');
+    await page.click('.sh .pri[data-a="save"]');
+    await new Promise(r => setTimeout(r, 700)); // los ids nuevos se separan unos cientos de ms entre sí
+  }
+  await page.click('.tabs button[data-v="mov"]');
+  let txt = await page.textContent('#app');
+  assert.ok(txt.indexOf('Taxi') < txt.indexOf('Luz'), 'el último registrado va primero');
+  // Al marcar "Luz" como pagada pasa arriba.
+  await new Promise(r => setTimeout(r, 700));
+  await page.locator('.item', { hasText: 'Luz' }).locator('[data-a="tog"]').click();
+  txt = await page.textContent('#app');
+  assert.ok(txt.indexOf('Luz') < txt.indexOf('Taxi'), 'lo último que pagaste va primero');
+  // Y se mantiene al recargar.
+  await page.reload(); await dismissAvisos(page);
+  await page.click('.tabs button[data-v="mov"]');
+  txt = await page.textContent('#app');
+  assert.ok(txt.indexOf('Luz') < txt.indexOf('Taxi'), 'el orden se mantiene al recargar');
+  await ctx.close();
+});
+
+test('nuevo diseño: sin emojis, íconos de línea, filtros en una línea y meses con mayúscula', async () => {
+  const { ctx, page, errors } = await open({ device: 'iPhone SE' });
+  await page.click('.tabs .plus'); await page.fill('#fm', '12'); await page.fill('#fx', 'Pan'); await page.click('.sh .pri[data-a="save"]');
+  for (const tab of ['home', 'mov', 'debt', 'sav', 'plan', 'mant']) {
+    await page.click('.tabs button[data-v="' + tab + '"]');
+    const txt = await page.textContent('#app');
+    assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(txt), 'sin emojis en ' + tab);
+  }
+  assert.strictEqual(await page.locator('.tabs svg.ic').count(), 7, 'barra con 6 íconos y el botón +');
+  await page.click('.tabs button[data-v="mov"]');
+  const tops = await page.$$eval('.chips.one .chip', b => b.map(x => Math.round(x.getBoundingClientRect().top)));
+  assert.strictEqual(tops.length, 4); assert.strictEqual(new Set(tops).size, 1, 'los 4 filtros en una sola línea');
+  const h2 = await page.textContent('#app h2');
+  assert.match(h2, /^[A-ZÁÉÍÓÚ]/, 'el mes empieza con mayúscula: ' + h2);
+  assert.strictEqual(await page.locator('.item.due .dt').count() > 0, true, 'fecha grande a la izquierda');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
