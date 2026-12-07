@@ -212,10 +212,12 @@ function correoCambios(antes, filas) {
 function asegurarAvisoDiario() {
   try {
     const p = PropertiesService.getScriptProperties();
-    if (p.getProperty('AVISO_INSTALADO') === '1') return;
-    if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'avisoDiario')) instalarAvisoDiario();
-    p.setProperty('AVISO_INSTALADO', '1');
+    if (p.getProperty('AVISO_INSTALADO') !== '1') {
+      if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'avisoDiario')) instalarAvisoDiario();
+      p.setProperty('AVISO_INSTALADO', '1');
+    }
   } catch (err) {}
+  try { if (tgToken() && prop('TG_INSTALADO', '') !== '1') instalarTelegram(); } catch (err) {}
 }
 
 function relajarValidaciones(mov) {
@@ -272,6 +274,7 @@ function avisar(titulo, mensaje, prioridad) {
 // Cada mañana: cuotas de deudas, servicios o suscripciones y también ingresos planificados
 // que vencen hoy, mañana o ya vencieron. Llega por correo (y por ntfy si está configurado).
 function avisoDiario() {
+  try { tgRecordatorio(false); } catch (err) {}
   const mov = SpreadsheetApp.getActive().getSheetByName('Movimientos');
   if (!mov) return;
   const ult = mov.getLastRow();
@@ -303,4 +306,302 @@ function avisoDiario() {
 function instalarAvisoDiario() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'avisoDiario').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('avisoDiario').timeBased().everyDays(1).atHour(HORA_AVISO).inTimezone(TZ).create();
+}
+
+/* ---------- Bot de Telegram: recordatorio de pagos con respuestas ----------
+ * 1) En Telegram, @BotFather > /newbot. Copia el token.
+ * 2) Propiedades de la secuencia de comandos > agrega TELEGRAM_TOKEN con ese token (nunca lo pegues en el código).
+ * 3) Ejecuta una vez instalarTelegram (o abre la app: se instala sola en la siguiente sincronización).
+ * 4) Escríbele /start a tu bot. Ese chat queda vinculado y el bot no responde a nadie más.
+ * El bot revisa tus respuestas cada minuto. Lo que marques ("Ya pagué" o un abono) se guarda en la hoja y en la app,
+ * igual que si lo hicieras desde la app. Nunca borra movimientos. */
+const HORA_REPASO = 18;   // si respondes "No, todavía no", te vuelve a escribir a esta hora (Lima)
+const NO_PARCIAL = ['Servicios']; // igual que en la app: en Servicios no hay pago parcial
+
+function tgToken() { return prop('TELEGRAM_TOKEN', ''); }
+function tgChat() { return prop('TELEGRAM_CHAT', ''); }
+function tgHoy() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+function tgHora() { return Number(Utilities.formatDate(new Date(), TZ, 'H')) || 0; }
+function r2(x) { return Math.round(x * 100) / 100; }
+
+function tgApi(metodo, datos) {
+  const t = tgToken();
+  if (!t) return null;
+  try {
+    const r = UrlFetchApp.fetch('https://api.telegram.org/bot' + t + '/' + metodo, {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(datos || {}), muteHttpExceptions: true
+    });
+    return JSON.parse(r.getContentText());
+  } catch (err) { return null; }
+}
+function tgEnviar(texto, botones) {
+  const chat = tgChat();
+  if (!chat) return null;
+  const d = { chat_id: chat, text: texto };
+  if (botones) d.reply_markup = { inline_keyboard: botones };
+  const r = tgApi('sendMessage', d);
+  return r && r.ok && r.result ? r.result.message_id : null;
+}
+function tgQuitarBotones(msgId) {
+  if (msgId) tgApi('editMessageReplyMarkup', { chat_id: tgChat(), message_id: msgId, reply_markup: { inline_keyboard: [] } });
+}
+
+function tgConv() {
+  try { const c = JSON.parse(prop('TG_CONV', '{}')); if (c && typeof c === 'object') return c; } catch (err) {}
+  return {};
+}
+function tgGuardarConv(c) { PropertiesService.getScriptProperties().setProperty('TG_CONV', JSON.stringify(c)); }
+
+// Los datos completos de la app (pestaña oculta _app), si existen.
+function tgEstadoApp() {
+  const e = leerEstado();
+  if (!e.state) return null;
+  try { const st = JSON.parse(e.state); return st && Array.isArray(st.mov) ? st : null; } catch (err) { return null; }
+}
+
+// Pagos pendientes: gastos "Planeado" de Deudas, Servicios o Suscripciones con fecha de hoy o anterior.
+function tgPendientes() {
+  const hoy = tgHoy(), out = [], st = tgEstadoApp();
+  if (st) {
+    st.mov.forEach(v => {
+      if (v && v.t === 'G' && v.s === 'P' && !v.ab && CATEGORIAS_CUOTA.indexOf(v.c) >= 0 && String(v.d) <= hoy)
+        out.push({ id: String(v.id), desc: String(v.x || v.c), cat: v.c, monto: Number(v.m) || 0, fecha: String(v.d) });
+    });
+  } else {
+    const mov = SpreadsheetApp.getActive().getSheetByName('Movimientos');
+    const ult = mov ? Math.min(mov.getLastRow(), ULTIMA_FILA) : 0;
+    if (ult >= 5) mov.getRange(5, 1, ult - 4, 10).getValues().forEach(r => {
+      if (r[0] === '' || r[2] !== 'Gasto' || r[6] !== 'Planeado' || CATEGORIAS_CUOTA.indexOf(r[3]) < 0 || !(r[1] instanceof Date)) return;
+      const f = Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd');
+      if (f <= hoy) out.push({ id: String(r[0]), desc: String(r[4] || r[3]), cat: r[3], monto: Number(r[5]) || 0, fecha: f });
+    });
+  }
+  return out.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+}
+function tgLinea(p, i) {
+  const hoy = tgHoy();
+  return (i + 1) + '. ' + p.desc + ': ' + soles(p.monto) + (p.fecha < hoy ? ' (venció el ' + fechaCorta(p.fecha) + ')' : '');
+}
+function tgTotal(lista) { return soles(lista.reduce((s, p) => s + p.monto, 0)); }
+
+// Marca un pago como hecho, o registra un abono, en la copia de la app y en la tabla Movimientos.
+// Solo cambia la fila de ese pago (y agrega la fila del abono); no reescribe ni borra nada más.
+function tgAplicar(id, abono) {
+  const hoy = tgHoy(), ahora = Date.now();
+  const st = tgEstadoApp();
+  let nuevo = null, restante = null, desc = '', completo = !(abono > 0);
+  if (st) {
+    const v = st.mov.find(x => String(x.id) === String(id));
+    if (!v || v.s !== 'P') return null;
+    desc = String(v.x || v.c);
+    if (!completo && abono >= v.m - 0.005) completo = true;
+    const fx = st.cfg && st.cfg.fx && Number(st.cfg.fx.r);
+    if (completo) {
+      v.s = 'R'; v.pa = ahora;
+      if (v.u !== undefined && fx) { v.r = fx; v.m = r2(v.u * fx); }
+    } else {
+      let nid = ahora;
+      while (st.mov.some(x => x.id === nid)) nid++;
+      nuevo = { id: nid, pid: v.id, g: v.g, n: v.n, t: v.t, c: v.c, a: v.a, d: hoy, m: r2(abono), s: 'R', x: desc + ' · abono', ab: true };
+      if (v.u !== undefined && fx) { nuevo.r = fx; nuevo.u = r2(abono / fx); v.r = fx; v.u = r2(v.u - nuevo.u); v.m = r2(v.u * fx); }
+      else v.m = r2(v.m - abono);
+      st.mov.push(nuevo);
+      restante = v.m;
+    }
+    st.ts = ahora;
+    guardarEstado(JSON.stringify(st), ahora);
+  }
+  const mov = SpreadsheetApp.getActive().getSheetByName('Movimientos');
+  const ult = mov ? Math.min(mov.getLastRow(), ULTIMA_FILA) : 0;
+  let fila = 0, datos = null;
+  if (ult >= 5) {
+    const ids = mov.getRange(5, 1, ult - 4, 1).getValues();
+    for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) { fila = i + 5; break; }
+  }
+  if (fila) {
+    datos = mov.getRange(fila, 1, 1, 10).getValues()[0];
+    if (!st) {
+      if (datos[6] !== 'Planeado') return null;
+      desc = String(datos[4] || datos[3]);
+      if (!completo && abono >= Number(datos[5]) - 0.005) completo = true;
+      if (!completo) { restante = r2(Number(datos[5]) - abono); nuevo = { id: ahora, d: hoy, m: r2(abono), c: datos[3], x: desc + ' · abono', n: datos[9] }; }
+    }
+    if (completo) mov.getRange(fila, 7).setValue('Real');
+    else mov.getRange(fila, 6).setValue(restante);
+    if (st) { const v = st.mov.find(x => String(x.id) === String(id)); mov.getRange(fila, 6).setValue(v.m); if (v.u !== undefined) mov.getRange(fila, 8, 1, 2).setValues([[v.u, v.r]]); }
+    if (nuevo && ult < ULTIMA_FILA) {
+      mov.getRange(ult + 1, 1, 1, 10).setValues([[String(nuevo.id), aFecha(hoy), 'Gasto', nuevo.c, nuevo.x, nuevo.m, 'Real',
+        nuevo.u !== undefined ? nuevo.u : '', nuevo.u !== undefined ? nuevo.r : '', String(nuevo.n || '')]]);
+    }
+  } else if (!st) return null;
+  return { desc: desc, completo: completo, restante: restante };
+}
+
+// Mensaje 1: el recordatorio. repaso = true para el de la tarde.
+function tgRecordatorio(repaso) {
+  if (!tgToken() || !tgChat()) return false;
+  const pend = tgPendientes(), hoy = tgHoy();
+  const c = tgConv();
+  if (repaso && !(c.fecha === hoy && (c.paso === 'pregunta' || c.espera))) return false;
+  if (!pend.length) return false;
+  tgQuitarBotones(c.msg);
+  const saludo = repaso ? 'Buenas tardes.' : (tgHora() < 12 ? 'Buenos días.' : 'Hola.');
+  const texto = saludo + ' Recuerda que tienes pendientes estos pagos:\n\n' + pend.map(tgLinea).join('\n') +
+    '\n\nTotal: ' + tgTotal(pend) + '\n\n¿Realizaste algún pago?';
+  const msg = tgEnviar(texto, [[{ text: 'Sí', callback_data: 'si' }, { text: 'No, todavía no', callback_data: 'no' }]]);
+  tgGuardarConv({ paso: 'pregunta', fecha: hoy, repaso: !!repaso, msg: msg, sel: [] });
+  return true;
+}
+function repasoTelegram() { try { tgRecordatorio(true); } catch (err) {} }
+
+// Mensaje 2: elegir cuáles pagaste (casillas).
+function tgBotonesSeleccion(pend, sel) {
+  const filas = pend.map((p, i) => [{ text: (sel.indexOf(p.id) >= 0 ? '✅ ' : '⬜ ') + (i + 1) + '. ' + p.desc + ' · ' + soles(p.monto), callback_data: 't:' + p.id }]);
+  filas.push([{ text: 'Todos', callback_data: 'todos' }, { text: 'Listo', callback_data: 'ok' }]);
+  return filas;
+}
+function tgElegir(c) {
+  const pend = tgPendientes();
+  if (!pend.length) return tgFin(c);
+  if (pend.length === 1) return tgPreguntarTipo(c, pend[0]);
+  c.paso = 'elegir'; c.sel = [];
+  c.msg = tgEnviar('¿Cuáles pagaste? Marca uno o varios y toca "Listo".\nSi marcas más de uno, se registran como pago completo.', tgBotonesSeleccion(pend, []));
+  tgGuardarConv(c);
+}
+// Mensaje 3: un solo pago, ¿completo o parcial?
+function tgPreguntarTipo(c, p) {
+  c.paso = 'tipo'; c.id = p.id; c.sel = [];
+  const parcial = NO_PARCIAL.indexOf(p.cat) < 0;
+  const botones = [[{ text: 'Pago completo', callback_data: 'comp' }].concat(parcial ? [{ text: 'Pago parcial', callback_data: 'parc' }] : [])];
+  c.msg = tgEnviar(p.desc + ' (' + soles(p.monto) + '). ¿Cómo lo pagaste?' + (parcial ? '' : '\nEn Servicios solo se registra el pago completo.'), botones);
+  tgGuardarConv(c);
+}
+// Mensaje 4: ¿otro pago? (o cierre si ya no queda nada)
+function tgSiguiente(c) {
+  const pend = tgPendientes();
+  if (!pend.length) return tgFin(c);
+  c.paso = 'otro'; c.id = ''; c.sel = [];
+  c.msg = tgEnviar('¿Realizaste otro pago?', [[{ text: 'Sí', callback_data: 'si' }, { text: 'No', callback_data: 'otro_no' }]]);
+  tgGuardarConv(c);
+}
+// Mensaje 5: cierre.
+function tgFin(c) {
+  const pend = tgPendientes();
+  c.paso = ''; c.id = ''; c.sel = []; c.msg = null; c.espera = false;
+  if (!pend.length) tgEnviar('¡Gracias! No te queda nada pendiente para hoy 🎉');
+  else tgEnviar('Gracias. Te queda pendiente:\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) +
+    '\n\nMañana a las ' + HORA_AVISO + ':00 a. m. te lo vuelvo a recordar.');
+  tgGuardarConv(c);
+}
+function tgPagado(c, r) {
+  if (!r) tgEnviar('Ese pago ya estaba registrado o ya no existe en tu app.');
+  else if (r.completo) tgEnviar('Listo, marqué ' + r.desc + ' como pagado en tu app ✅');
+  else tgEnviar('Registré un abono en ' + r.desc + '. Te quedan ' + soles(r.restante) + ' de este pago ✅');
+  tgSiguiente(c);
+}
+function tgMonto(t) {
+  const s = String(t).replace(/s\/|soles|sol/gi, '').replace(/\s/g, '');
+  const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(s);
+  return m ? Number(m[1] + '.' + (m[2] || '0')) : NaN;
+}
+
+// Procesa una actualización de Telegram (mensaje o botón).
+function tgProcesar(u) {
+  const chatDueno = tgChat();
+  if (u.message && u.message.chat) {
+    const chat = String(u.message.chat.id), texto = String(u.message.text || '').trim();
+    if (!chatDueno) {
+      if (/^\/start\b/.test(texto)) {
+        PropertiesService.getScriptProperties().setProperty('TELEGRAM_CHAT', chat);
+        tgEnviar('Listo, este chat quedó vinculado a Mis Finanzas. Te escribiré a las ' + HORA_AVISO + ':00 a. m. los días que tengas pagos por vencer. Escribe /pagos para verlos cuando quieras.');
+        try { enviarCorreo('Telegram vinculado', ['Tu bot de Telegram quedó vinculado al chat ' + chat + '. Si no fuiste tú, borra la propiedad TELEGRAM_CHAT del script.']); } catch (err) {}
+      }
+      return;
+    }
+    if (chat !== chatDueno) return;
+    const c = tgConv();
+    if (/^\/(pagos|start)\b/.test(texto)) {
+      if (!tgRecordatorio(false)) tgEnviar('No tienes pagos pendientes para hoy ✅');
+      return;
+    }
+    if (c.paso === 'monto') {
+      const p = tgPendientes().find(x => x.id === c.id);
+      if (!p) { tgEnviar('Ese pago ya no está pendiente.'); return tgSiguiente(c); }
+      const n = tgMonto(texto);
+      if (!(n > 0)) { tgEnviar('No entendí el monto. Escribe solo el número, por ejemplo 120'); return; }
+      return tgPagado(c, tgAplicar(p.id, n));
+    }
+    tgEnviar('Escribe /pagos para ver tus pagos pendientes.');
+    return;
+  }
+  const q = u.callback_query;
+  if (!q || !q.message || !q.message.chat) return;
+  if (!chatDueno || String(q.message.chat.id) !== chatDueno) return;
+  const d = String(q.data || ''), c = tgConv(), msgId = q.message.message_id;
+  const activo = msgId === c.msg;
+  const responder = txt => tgApi('answerCallbackQuery', txt ? { callback_query_id: q.id, text: txt } : { callback_query_id: q.id });
+  if (!activo && d !== 'si') { responder('Este mensaje ya no está activo. Escribe /pagos para empezar de nuevo.'); tgQuitarBotones(msgId); return; }
+  if (d.indexOf('t:') === 0 && c.paso === 'elegir') {
+    const id = d.slice(2), i = c.sel.indexOf(id);
+    if (i >= 0) c.sel.splice(i, 1); else c.sel.push(id);
+    tgGuardarConv(c);
+    responder();
+    tgApi('editMessageReplyMarkup', { chat_id: chatDueno, message_id: msgId, reply_markup: { inline_keyboard: tgBotonesSeleccion(tgPendientes(), c.sel) } });
+    return;
+  }
+  responder();
+  tgQuitarBotones(msgId);
+  if (d === 'si') return tgElegir(c);
+  if (d === 'no' && c.paso === 'pregunta') {
+    const tarde = !c.repaso && tgHora() < HORA_REPASO;
+    c.paso = ''; c.msg = null; c.espera = tarde;
+    tgGuardarConv(c);
+    tgEnviar(tarde ? 'Entendido. Te lo recuerdo de nuevo a las 6:00 p. m.' : 'Entendido. Mañana a las ' + HORA_AVISO + ':00 a. m. te lo vuelvo a recordar.');
+    return;
+  }
+  if ((d === 'ok' || d === 'todos') && c.paso === 'elegir') {
+    const pend = tgPendientes();
+    const ids = d === 'todos' ? pend.map(p => p.id) : c.sel.filter(id => pend.some(p => p.id === id));
+    if (!ids.length) { tgEnviar('No marcaste ningún pago.'); return tgElegir(c); }
+    if (ids.length === 1) return tgPreguntarTipo(c, pend.find(p => p.id === ids[0]));
+    const hechos = ids.map(id => tgAplicar(id)).filter(Boolean);
+    tgEnviar('Marqué como pagados (pago completo): ' + hechos.map(r => r.desc).join(', ') + ' ✅');
+    return tgSiguiente(c);
+  }
+  if (d === 'comp' && c.paso === 'tipo') return tgPagado(c, tgAplicar(c.id));
+  if (d === 'parc' && c.paso === 'tipo') {
+    const p = tgPendientes().find(x => x.id === c.id);
+    if (!p) return tgSiguiente(c);
+    c.paso = 'monto'; c.msg = null; tgGuardarConv(c);
+    tgEnviar('¿Cuánto pagaste de ' + p.desc + '? Escribe solo el número, por ejemplo 120');
+    return;
+  }
+  if (d === 'otro_no' && c.paso === 'otro') return tgFin(c);
+}
+
+// Se ejecuta cada minuto: lee las respuestas nuevas del bot y las procesa una sola vez.
+function revisarTelegram() {
+  if (!tgToken()) return;
+  const lock = LockService.getScriptLock();
+  try { lock.waitLock(5000); } catch (err) { return; }
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const r = tgApi('getUpdates', { offset: Number(p.getProperty('TG_OFFSET')) || 0, timeout: 0, allowed_updates: ['message', 'callback_query'] });
+    if (!r || !r.ok || !Array.isArray(r.result)) return;
+    r.result.forEach(u => {
+      p.setProperty('TG_OFFSET', String(u.update_id + 1)); // antes de procesar: nunca se procesa dos veces
+      try { tgProcesar(u); } catch (err) {}
+    });
+  } finally {
+    try { lock.releaseLock(); } catch (x) {}
+  }
+}
+
+function instalarTelegram() {
+  tgApi('deleteWebhook', {});
+  ScriptApp.getProjectTriggers().filter(t => ['revisarTelegram', 'repasoTelegram'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('revisarTelegram').timeBased().everyMinutes(1).create();
+  ScriptApp.newTrigger('repasoTelegram').timeBased().everyDays(1).atHour(HORA_REPASO).inTimezone(TZ).create();
+  if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'avisoDiario')) instalarAvisoDiario();
+  PropertiesService.getScriptProperties().setProperty('TG_INSTALADO', '1');
 }
