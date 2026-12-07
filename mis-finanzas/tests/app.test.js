@@ -847,3 +847,20 @@ test('si el script de la hoja aún no está actualizado, sigue funcionando como 
   assert.strictEqual(await page.locator('#gsbar.bad').count(), 0);
   await ctx.close();
 });
+
+test('encabezado compacto: campana y calendario más pequeños e indicador de sincronización bajo la fecha', async () => {
+  const sh = sheetStore();
+  const { ctx, page, errors } = await open({ init: GS_INIT('h1'), reply: sh.reply, keepAvisos: true, device: 'iPhone 13' });
+  await dismissAvisos(page);
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy);
+  assert.match(await page.textContent('#gssm'), /Hoja al día · \d/);
+  const [a, b] = await Promise.all(['.tbtn [data-a="av"]', '.tbtn [data-a="cal"]'].map(s => page.locator(s).boundingBox()));
+  assert.ok(b.y > a.y && Math.abs(a.x - b.x) < 2, 'calendario debajo de la campana');
+  assert.ok(a.height <= 36, 'botones más pequeños');
+  const top = await page.locator('.top').boundingBox();
+  assert.ok(top.height < 100, 'encabezado bajo: ' + top.height);
+  await page.evaluate(() => { gs.status = 'err'; gs.err = 'net'; gsPaint(); });
+  assert.match(await page.textContent('#gssm'), /Sin sincronizar/);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});

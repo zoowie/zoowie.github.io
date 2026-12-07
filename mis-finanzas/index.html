@@ -178,7 +178,8 @@ body{font-family:Figtree,system-ui,-apple-system,"Segoe UI",sans-serif}
 #app{padding:0 16px 112px}
 .top{margin:0 -16px 16px;padding:16px 16px 20px;background:var(--band);color:var(--bandtx);align-items:flex-start;border-radius:0 0 24px 24px}
 #app:has(> .hero) .top,.top:has(+ .gsbar.bad){border-radius:0;margin-bottom:0;padding-bottom:4px}
-.tbtn{display:flex;flex-direction:column;gap:8px;margin-top:28px}
+.tbtn{display:flex;flex-direction:column;gap:6px;margin-top:0}.top:has(+ #gsbar:empty){padding-bottom:4px}#gsbar:empty+.hero{padding-top:4px}.tbtn .bell{width:34px;height:34px;border-radius:9px}.tbtn .bell .ic{width:17px;height:17px}
+.gssm{display:flex!important;align-items:center;gap:4px;font-size:12px!important;margin-top:4px!important}.gssm:empty{display:none!important}.gssm .ic{width:13px;height:13px;flex:none}
 #gsbar:empty{display:none}
 .bell.on{background:#fff;border-color:#fff;color:var(--band)}.bell.on:hover{background:#fff}
 .top h1{font-size:20px;font-weight:500}.top small{color:var(--bandmut)}
@@ -321,7 +322,10 @@ function gsMsg(){
     return 'No se pudo sincronizar ('+c+'). Se reintenta en el próximo cambio.'}
   return 'Pendiente';
 }
-function gsPaint(){const e=$('#gsst');if(e)e.textContent=gsMsg();const b=$('#gsbar');if(b)b.outerHTML=gsBar()}
+// Indicador corto de sincronización bajo la fecha del encabezado.
+function gsSm(){if(!gs.on)return '';const h=t=>new Date(t).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'});
+  return gs.busy?I('sync')+'Sincronizando…':gs.status==='err'?I('alert')+'Sin sincronizar':gs.status==='ok'?I('cloud')+'Hoja al día · '+h(gs.at):I('cloud')+'Pendiente de sincronizar'}
+function gsPaint(){const e=$('#gsst');if(e)e.textContent=gsMsg();const m=$('#gssm');if(m)m.innerHTML=gsSm();const b=$('#gsbar');if(b)b.outerHTML=gsBar()}
 // Indicador visible en todas las pestañas: en verde si está al día, en rojo si falló.
 function gsBar(){if(!gs.on)return '<div id="gsbar"></div>';
   if(gs.status==='err'&&!gs.busy)return `<div id="gsbar" class="gsbar bad" role="alert"><span>${I('alert')}No se pudo sincronizar con tu hoja: ${esc(gsMsg())}</span><button class="pill" data-a="gsnow">Reintentar</button></div>`;
@@ -529,7 +533,7 @@ ui.av=avisos().length>0;
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
 // Con una fecha elegida en el calendario, su botón se pinta de blanco (sin franja naranja).
-function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div class="tbtn"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell${ui.vd?' on':''}" data-a="cal" aria-label="${ui.vd?'Viendo el saldo al '+fd(ui.vd)+'. Cambiar fecha':'Ver saldo a una fecha'}">${I('cal')}</button></div></div>`+gsBar()}
+function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small><small id="gssm" class="gssm">${gsSm()}</small></div><div class="tbtn"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell${ui.vd?' on':''}" data-a="cal" aria-label="${ui.vd?'Viendo el saldo al '+fd(ui.vd)+'. Cambiar fecha':'Ver saldo a una fecha'}">${I('cal')}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1" aria-label="Mes anterior">${I('left')}</button><span>${ml(ym)}</span><button data-a="mes" data-v="1" aria-label="Mes siguiente">${I('right')}</button></div>`}
 
 // Libre para gastar: se calcula solo con el saldo real de hoy. Los pagos e ingresos planificados
