@@ -355,3 +355,140 @@ test('hoja sin copia de la app: usa la tabla Movimientos y solo cambia esa fila'
   assert.strictEqual(s.book.get('Movimientos').getLastRow(), 12);
   assert.strictEqual(s.book.get('_app'), undefined, 'no crea la copia si no existía');
 });
+
+/* ---------- Comandos nuevos: /saldo, /semana, /gasto, /cobros ---------- */
+
+test('/saldo: saldo real, libre para gastar por día y lo planificado aparte', () => {
+  const s = listo();
+  const st = datosDummy(); st.cfg.s0 = 1000; st.ts = 2000;
+  st.mov.push({ id: 8, t: 'G', c: 'Alimentación', d: iso(HOY), m: 50, s: 'R', x: 'Almuerzos' });
+  s.post({ token: 'k', action: 'sync', rows: filas(st), state: JSON.stringify(st), ts: 2000 });
+  s.decir('/saldo');
+  const t = s.ultimo().body.text;
+  // 1000 - 80 (Celular real) - 50 = 870
+  assert.match(t, /Tu saldo hoy: S\/ 870\.00/);
+  assert.match(t, /Libre para gastar: S\/ 870\.00/);
+  assert.match(t, /por día · \d+ días? hasta fin de mes/);
+  assert.match(t, /Vas gastando|Ojo: vas gastando/);
+  const pend = st.mov.filter(v => v.t === 'G' && v.s === 'P' && v.d.slice(0, 7) <= iso(HOY).slice(0, 7)).reduce((a, v) => a + v.m, 0);
+  assert.ok(t.includes('Pagos planificados por hacer: S/ ' + pend.toFixed(2)), t);
+  assert.match(t, /Cobros planificados este mes: S\/ 3000\.00/);
+});
+
+test('/saldo con saldo negativo lo dice', () => {
+  const s = listo();
+  s.decir('/saldo');
+  assert.match(s.ultimo().body.text, /Tu saldo hoy: S\/ -80\.00/);
+  assert.match(s.ultimo().body.text, /cero o negativo/);
+});
+
+test('/semana: próximos 7 días agrupados por día, totales y aviso de vencidos', () => {
+  const s = listo();
+  s.decir('/semana');
+  const t = s.ultimo().body.text;
+  assert.match(t, /^Tus próximos 7 días:/);
+  assert.match(t, /\nHoy \d\d\/\d\d\n/);
+  assert.match(t, /  \+ Sueldo: S\/ 3000\.00/);
+  assert.match(t, /  − Tarjeta cuota 2\/3: S\/ 300\.00/);
+  assert.match(t, /Préstamo Juan: S\/ 450\.00/, 'incluye lo de dentro de 5 días');
+  assert.doesNotMatch(t, /Celular/, 'lo ya pagado no aparece');
+  assert.match(t, /Pagos: S\/ 865\.00 · Cobros: S\/ 3000\.00/); // 300 + 95 + 20 + 450
+  assert.match(t, /Además tienes 1 pago vencido \(S\/ 50\.00\)\. Escribe \/pagos\./);
+  assert.ok(t.indexOf('Hoy') < t.indexOf('Préstamo'), 'en orden de fecha');
+});
+
+test('/gasto: pide categoría (sin Deudas ni Ahorro), registra en la app y en la hoja', () => {
+  const s = listo();
+  const st = datosDummy(); st.cats = { I: ['Sueldo'], G: [{ n: 'Ahorro' }, { n: 'Deudas' }, { n: 'Alimentación' }, { n: 'Transporte' }, { n: 'Ocio' }] };
+  st.cfg.s0 = 500; st.ts = 3000;
+  s.post({ token: 'k', action: 'sync', rows: filas(st), state: JSON.stringify(st), ts: 3000 });
+  s.decir('/gasto 25,50 almuerzo con Ana');
+  const m = s.ultimo().body;
+  assert.match(m.text, /Gasto de S\/ 25\.50 \(almuerzo con Ana\)\. ¿En qué categoría\?/);
+  const botones = m.reply_markup.inline_keyboard.flat().map(b => b.text);
+  assert.deepStrictEqual(botones, ['Alimentación', 'Transporte', 'Ocio', 'Cancelar']);
+  const filasAntes = s.book.get('Movimientos').getLastRow();
+  s.tocar('gc:0');
+  assert.match(s.ultimo().body.text, /Registré el gasto: almuerzo con Ana · Alimentación · S\/ 25\.50 ✅\nLibre para gastar ahora: S\/ 394\.50/);
+  const nuevo = estado(s).mov.find(v => v.x === 'almuerzo con Ana');
+  assert.deepStrictEqual([nuevo.t, nuevo.c, nuevo.m, nuevo.s, nuevo.d], ['G', 'Alimentación', 25.5, 'R', iso(HOY)]);
+  assert.strictEqual(s.book.get('Movimientos').getLastRow(), filasAntes + 1, 'agrega una sola fila');
+  const f = fila(s, nuevo.id);
+  assert.deepStrictEqual([f[2], f[3], f[4], f[5], f[6]], ['Gasto', 'Alimentación', 'almuerzo con Ana', 25.5, 'Real']);
+});
+
+test('/gasto: monto al final, sin descripción, cancelar y errores', () => {
+  const s = listo();
+  s.decir('/gasto taxi 12');
+  assert.match(s.ultimo().body.text, /Gasto de S\/ 12\.00 \(taxi\)/);
+  s.tocar('gx');
+  assert.match(s.ultimo().body.text, /no registré nada/);
+  assert.ok(!estado(s).mov.some(v => v.x === 'taxi'));
+  s.decir('/gasto');
+  assert.match(s.ultimo().body.text, /Escribe el monto y una descripción/);
+  s.decir('/gasto almuerzo');
+  assert.match(s.ultimo().body.text, /Escribe el monto y una descripción/);
+  s.decir('/gasto 8');
+  s.tocar('gc:1');
+  const n = estado(s).mov.find(v => v.m === 8 && v.s === 'R');
+  assert.ok(n && n.x === n.c, 'sin descripción usa la categoría');
+  s.tocar('gc:1', 1); // botón viejo
+  assert.strictEqual(estado(s).mov.filter(v => v.m === 8).length, 1, 'no duplica');
+});
+
+test('/cobros: marca un cobro como recibido y pregunta por otro', () => {
+  const s = listo();
+  const st = datosDummy(); st.ts = 4000;
+  st.mov.push({ id: 9, t: 'I', c: 'Otros ingresos', d: iso(AYER), m: 200, s: 'P', x: 'Clases' });
+  s.post({ token: 'k', action: 'sync', rows: filas(st), state: JSON.stringify(st), ts: 4000 });
+  s.decir('/cobros');
+  const t = s.ultimo().body.text;
+  assert.match(t, /Estos cobros estaban planificados para hoy:/);
+  assert.match(t, /1\. Clases: S\/ 200\.00 \(era para el /);
+  assert.match(t, /2\. Sueldo: S\/ 3000\.00/);
+  assert.match(t, /¿Ya recibiste alguno\?/);
+  s.tocar('si');
+  assert.match(s.ultimo().body.text, /¿Cuáles recibiste\?/);
+  s.tocar('t:6'); s.tocar('ok');
+  assert.match(s.textos(-2), /marqué Sueldo como cobrado en tu app ✅/);
+  assert.match(s.ultimo().body.text, /¿Recibiste otro cobro\?/);
+  assert.strictEqual(estado(s).mov.find(v => v.id === 6).s, 'R');
+  assert.strictEqual(fila(s, 6)[6], 'Real');
+  s.tocar('otro_no');
+  assert.match(s.ultimo().body.text, /Te queda por cobrar:\n\n1\. Clases/);
+  assert.match(s.ultimo().body.text, /Escribe \/cobros cuando lo recibas/);
+});
+
+test('/cobros: "Todos", un solo cobro directo, "No, todavía no" y sin cobros', () => {
+  const s = listo();
+  s.decir('/cobros');
+  s.tocar('si'); // un solo cobro: se marca directo
+  assert.match(s.textos(-2), /marqué Sueldo como cobrado/);
+  assert.match(s.ultimo().body.text, /No te quedan cobros pendientes para hoy 🎉/);
+  s.decir('/cobros');
+  assert.match(s.ultimo().body.text, /No tienes cobros planificados para hoy ✅/);
+  const s2 = listo();
+  s2.decir('/cobros'); s2.tocar('no');
+  assert.match(s2.ultimo().body.text, /Escribe \/cobros cuando lo recibas/);
+  assert.strictEqual(estado(s2).mov.find(v => v.id === 6).s, 'P');
+});
+
+test('/cobros no rompe el repaso de pagos pendiente', () => {
+  const s = listo();
+  s.ctx.tgRecordatorio(false); s.tocar('no');      // espera el repaso de las 2 p. m.
+  s.decir('/cobros'); s.tocar('no');
+  s.clock.hour = 14;
+  s.ctx.repasoTelegram();
+  assert.match(s.ultimo().body.text, /^Buenas tardes\. Recuerda que tienes pendientes estos pagos/);
+});
+
+test('/ayuda, texto suelto y menú de comandos al instalar', () => {
+  const s = listo();
+  s.decir('/ayuda');
+  assert.match(s.ultimo().body.text, /\/saldo: saldo y libre para gastar/);
+  s.decir('hola bot');
+  assert.match(s.ultimo().body.text, /^No entendí ese mensaje\.[\s\S]*\/gasto 25 almuerzo/);
+  s.ctx.instalarTelegram();
+  const cmd = s.tg.calls.filter(c => c.metodo === 'setMyCommands').slice(-1)[0];
+  assert.deepStrictEqual(cmd.body.commands.map(c => c.command), ['pagos', 'cobros', 'saldo', 'semana', 'gasto', 'ayuda']);
+});
