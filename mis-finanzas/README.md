@@ -55,7 +55,7 @@ Cada movimiento nuevo, editado, pagado o borrado se copia a la hoja al instante.
 
 El script te escribe al correo de tu cuenta de Google:
 - cada vez que registras un ingreso o un gasto, y cada vez que marcas un pago o un cobro como hecho;
-- cada mañana a las 8:00 (hora de Lima), con las cuotas de deudas, servicios y suscripciones, y con los ingresos planificados que vencen hoy, mañana o ya vencieron.
+- cada mañana a las 9:00 (hora de Lima), con las cuotas de deudas, servicios y suscripciones, y con los ingresos planificados que vencen hoy, mañana o ya vencieron.
 
 El aviso diario se instala solo en la primera sincronización. Para usar otro correo agrega la propiedad `CORREO`; para apagarlos, `CORREO_AVISOS = no`. Al actualizar el script, Google pide aceptar el permiso para enviar correos.
 
@@ -63,7 +63,7 @@ El aviso diario se instala solo en la primera sincronización. Para usar otro co
 
 1. Instala la app **ntfy** desde el App Store.
 2. Suscríbete al mismo tema que pusiste en `NTFY_TEMA`.
-3. En Apps Script, selecciona la función `instalarAvisoDiario`, toca Ejecutar y acepta los permisos. Queda un aviso diario a las 8:00 (hora de Lima).
+3. En Apps Script, selecciona la función `instalarAvisoDiario`, toca Ejecutar y acepta los permisos. Queda un aviso diario a las 9:00 (hora de Lima).
 4. En la app, toca **Probar aviso**: debe llegar un mensaje a ntfy.
 
 El aviso diario lista las cuotas de Deudas, Servicios y Suscripciones que están "Planeado" y vencen hoy, mañana o ya vencieron. Quien conozca el nombre del tema puede leer los avisos, por eso debe ser largo y privado.
@@ -77,7 +77,7 @@ El script puede escribirte por Telegram los pagos que vencen hoy (o ya vencieron
 3. Ejecuta `instalarTelegram` una vez (o abre la app: se instala sola en la siguiente sincronización).
 4. Escríbele `/start` a tu bot. Ese chat queda vinculado (te llega un correo) y el bot no responde a nadie más. `/pagos` muestra lo pendiente cuando quieras.
 
-El recordatorio llega a las 8:00 (Lima). Si respondes "No, todavía no" o no respondes, se repite a las 18:00. El bot revisa tus respuestas cada minuto, así que puede tardar hasta un minuto en contestar.
+El recordatorio llega a las 9:00 (Lima). Si respondes "No, todavía no" o no respondes, se repite a las 14:00 y a las 20:00 (cambia `HORA_AVISO` y `HORAS_REPASO` y ejecuta `instalarTelegram`). Google lo envía en algún momento dentro de esa hora. El bot revisa tus respuestas cada minuto, así que puede tardar hasta un minuto en contestar.
 
 ## Actualizar la app
 

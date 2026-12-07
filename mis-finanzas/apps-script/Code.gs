@@ -8,14 +8,14 @@
  *    Si la hoja está vacía, el script crea solo las pestañas "Movimientos" y "Resumen".
  * 2) Implementar > Nueva implementación > Aplicación web
  *    (Ejecutar como: yo / Quién tiene acceso: cualquier usuario). Copia la URL que termina en /exec.
- * 3) El aviso diario de las 8:00 se instala solo en la primera sincronización. Los avisos llegan a tu correo
+ * 3) El aviso diario de las 9:00 se instala solo en la primera sincronización. Los avisos llegan a tu correo
  *    (y a ntfy si defines NTFY_TEMA, que es opcional).
  */
 
 const CLAVE_POR_DEFECTO = 'CAMBIA-ESTA-CLAVE';               // la misma que pegas en Ajustes de la app
 const NTFY_TEMA_POR_DEFECTO = 'mis-finanzas-CAMBIA-ESTE-TEMA'; // tema privado de ntfy: largo y difícil de adivinar
 const TZ = 'America/Lima';
-const HORA_AVISO = 8;                             // hora del aviso diario (Lima)
+const HORA_AVISO = 9;                             // hora del aviso diario (Lima)
 const CATEGORIAS_CUOTA = ['Deudas', 'Servicios', 'Suscripciones'];
 const ULTIMA_FILA = 1000;                         // la tabla Movimientos va de la fila 5 a la 1000
 const ENCABEZADOS = ['ID', 'Fecha', 'Tipo', 'Categoría', 'Descripción', 'Monto (S/)', 'Estado', 'Monto US$', 'Tipo de cambio', 'Serie / deuda'];
@@ -208,7 +208,7 @@ function correoCambios(antes, filas) {
   enviarCorreo(partes.join(', '), lineas);
 }
 
-// Instala solo el aviso diario de las 8:00 si todavía no existe (así no hay que ejecutarlo a mano).
+// Instala solo el aviso diario de las 9:00 si todavía no existe (así no hay que ejecutarlo a mano).
 function asegurarAvisoDiario() {
   try {
     const p = PropertiesService.getScriptProperties();
@@ -315,7 +315,7 @@ function instalarAvisoDiario() {
  * 4) Escríbele /start a tu bot. Ese chat queda vinculado y el bot no responde a nadie más.
  * El bot revisa tus respuestas cada minuto. Lo que marques ("Ya pagué" o un abono) se guarda en la hoja y en la app,
  * igual que si lo hicieras desde la app. Nunca borra movimientos. */
-const HORA_REPASO = 18;   // si respondes "No, todavía no", te vuelve a escribir a esta hora (Lima)
+const HORAS_REPASO = [14, 20]; // si respondes "No, todavía no" o no respondes, te vuelve a escribir a estas horas (Lima)
 const NO_PARCIAL = ['Servicios']; // igual que en la app: en Servicios no hay pago parcial
 
 function tgToken() { return prop('TELEGRAM_TOKEN', ''); }
@@ -323,6 +323,9 @@ function tgChat() { return prop('TELEGRAM_CHAT', ''); }
 function tgHoy() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
 function tgHora() { return Number(Utilities.formatDate(new Date(), TZ, 'H')) || 0; }
 function r2(x) { return Math.round(x * 100) / 100; }
+function tgHoraTexto(h) { return (h % 12 || 12) + ':00 ' + (h < 12 ? 'a. m.' : 'p. m.'); }
+// La siguiente hora de repaso después de la hora actual (o 0 si ya no hay más hoy).
+function tgSiguienteRepaso() { const h = tgHora(); return HORAS_REPASO.filter(x => x > h)[0] || 0; }
 
 function tgApi(metodo, datos) {
   const t = tgToken();
@@ -437,7 +440,7 @@ function tgAplicar(id, abono) {
   return { desc: desc, completo: completo, restante: restante };
 }
 
-// Mensaje 1: el recordatorio. repaso = true para el de la tarde.
+// Mensaje 1: el recordatorio. repaso = true para los de la tarde y la noche.
 function tgRecordatorio(repaso) {
   if (!tgToken() || !tgChat()) return false;
   const pend = tgPendientes(), hoy = tgHoy();
@@ -445,7 +448,7 @@ function tgRecordatorio(repaso) {
   if (repaso && !(c.fecha === hoy && (c.paso === 'pregunta' || c.espera))) return false;
   if (!pend.length) return false;
   tgQuitarBotones(c.msg);
-  const saludo = repaso ? 'Buenas tardes.' : (tgHora() < 12 ? 'Buenos días.' : 'Hola.');
+  const h = tgHora(), saludo = h < 12 ? 'Buenos días.' : h < 19 ? 'Buenas tardes.' : 'Buenas noches.';
   const texto = saludo + ' Recuerda que tienes pendientes estos pagos:\n\n' + pend.map(tgLinea).join('\n') +
     '\n\nTotal: ' + tgTotal(pend) + '\n\n¿Realizaste algún pago?';
   const msg = tgEnviar(texto, [[{ text: 'Sí', callback_data: 'si' }, { text: 'No, todavía no', callback_data: 'no' }]]);
@@ -490,7 +493,7 @@ function tgFin(c) {
   c.paso = ''; c.id = ''; c.sel = []; c.msg = null; c.espera = false;
   if (!pend.length) tgEnviar('¡Gracias! No te queda nada pendiente para hoy 🎉');
   else tgEnviar('Gracias. Te queda pendiente:\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) +
-    '\n\nMañana a las ' + HORA_AVISO + ':00 a. m. te lo vuelvo a recordar.');
+    '\n\nMañana a las ' + tgHoraTexto(HORA_AVISO) + ' te lo vuelvo a recordar.');
   tgGuardarConv(c);
 }
 function tgPagado(c, r) {
@@ -513,7 +516,7 @@ function tgProcesar(u) {
     if (!chatDueno) {
       if (/^\/start\b/.test(texto)) {
         PropertiesService.getScriptProperties().setProperty('TELEGRAM_CHAT', chat);
-        tgEnviar('Listo, este chat quedó vinculado a Mis Finanzas. Te escribiré a las ' + HORA_AVISO + ':00 a. m. los días que tengas pagos por vencer. Escribe /pagos para verlos cuando quieras.');
+        tgEnviar('Listo, este chat quedó vinculado a Mis Finanzas. Te escribiré a las ' + tgHoraTexto(HORA_AVISO) + ' los días que tengas pagos por vencer. Escribe /pagos para verlos cuando quieras.');
         try { enviarCorreo('Telegram vinculado', ['Tu bot de Telegram quedó vinculado al chat ' + chat + '. Si no fuiste tú, borra la propiedad TELEGRAM_CHAT del script.']); } catch (err) {}
       }
       return;
@@ -553,10 +556,10 @@ function tgProcesar(u) {
   tgQuitarBotones(msgId);
   if (d === 'si') return tgElegir(c);
   if (d === 'no' && c.paso === 'pregunta') {
-    const tarde = !c.repaso && tgHora() < HORA_REPASO;
-    c.paso = ''; c.msg = null; c.espera = tarde;
+    const prox = tgSiguienteRepaso();
+    c.paso = ''; c.msg = null; c.espera = !!prox;
     tgGuardarConv(c);
-    tgEnviar(tarde ? 'Entendido. Te lo recuerdo de nuevo a las 6:00 p. m.' : 'Entendido. Mañana a las ' + HORA_AVISO + ':00 a. m. te lo vuelvo a recordar.');
+    tgEnviar(prox ? 'Entendido. Te lo recuerdo de nuevo a las ' + tgHoraTexto(prox) + '.' : 'Entendido. Mañana a las ' + tgHoraTexto(HORA_AVISO) + ' te lo vuelvo a recordar.');
     return;
   }
   if ((d === 'ok' || d === 'todos') && c.paso === 'elegir') {
@@ -601,7 +604,7 @@ function instalarTelegram() {
   tgApi('deleteWebhook', {});
   ScriptApp.getProjectTriggers().filter(t => ['revisarTelegram', 'repasoTelegram'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('revisarTelegram').timeBased().everyMinutes(1).create();
-  ScriptApp.newTrigger('repasoTelegram').timeBased().everyDays(1).atHour(HORA_REPASO).inTimezone(TZ).create();
-  if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'avisoDiario')) instalarAvisoDiario();
+  HORAS_REPASO.forEach(h => ScriptApp.newTrigger('repasoTelegram').timeBased().everyDays(1).atHour(h).inTimezone(TZ).create());
+  instalarAvisoDiario(); // vuelve a crear el aviso diario con la hora actual de HORA_AVISO
   PropertiesService.getScriptProperties().setProperty('TG_INSTALADO', '1');
 }
