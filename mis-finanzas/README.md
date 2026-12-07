@@ -47,9 +47,19 @@ Importante: en iOS, lo que registres en Safari no pasa a la app instalada (cada 
 
 Si la hoja está vacía, el script crea solo las pestañas **Movimientos** (encabezados en la fila 4, datos desde la fila 5) y **Resumen** (saldo inicial en C3, mes de inicio en C4, categorías en B32:B43 y presupuestos en F32:F43). Si ya existen, no cambia nada fuera de esas celdas.
 
-Cada movimiento nuevo, editado o borrado se copia a la hoja unos segundos después. Además, mientras la app está abierta se sincroniza sola cada 15 minutos (y al abrirla, si pasaron más de 15 minutos desde la última vez). iOS no deja que una app web trabaje con la app cerrada, así que en ese caso se pone al día apenas la abres. Si no hay internet, la app recuerda que quedó algo pendiente y lo reintenta al volver la conexión o al abrirla de nuevo. La app reescribe la tabla Movimientos, el saldo inicial, el mes de inicio y las categorías con sus presupuestos. Las fórmulas y los gráficos de Resumen no se tocan.
+Cada movimiento nuevo, editado, pagado o borrado se copia a la hoja al instante. Si algo falla, aparece un aviso rojo arriba con el botón **Reintentar**.
 
-## 4. Avisos en el teléfono (ntfy)
+**Mismos datos en cualquier navegador:** la hoja guarda también una copia completa de tus datos (pestaña oculta `_app`). Al abrir la app en otro navegador o dispositivo (Chrome, Edge, otro teléfono), pega la misma URL y clave en Ajustes y toca Activar: tus datos se cargan solos. Cada vez que abres la app, trae lo más nuevo de la hoja. Si cambias datos en dos navegadores sin conexión a la vez, gana el cambio más reciente. Además, mientras la app está abierta se sincroniza sola cada 15 minutos (y al abrirla, si pasaron más de 15 minutos desde la última vez). iOS no deja que una app web trabaje con la app cerrada, así que en ese caso se pone al día apenas la abres. Si no hay internet, la app recuerda que quedó algo pendiente y lo reintenta al volver la conexión o al abrirla de nuevo. La app reescribe la tabla Movimientos, el saldo inicial, el mes de inicio y las categorías con sus presupuestos. Las fórmulas y los gráficos de Resumen no se tocan.
+
+## Avisos por correo
+
+El script te escribe al correo de tu cuenta de Google:
+- cada vez que registras un ingreso o un gasto, y cada vez que marcas un pago o un cobro como hecho;
+- cada mañana a las 8:00 (hora de Lima), con las cuotas de deudas, servicios y suscripciones, y con los ingresos planificados que vencen hoy, mañana o ya vencieron.
+
+El aviso diario se instala solo en la primera sincronización. Para usar otro correo agrega la propiedad `CORREO`; para apagarlos, `CORREO_AVISOS = no`. Al actualizar el script, Google pide aceptar el permiso para enviar correos.
+
+## 4. Avisos en el teléfono (ntfy, opcional)
 
 1. Instala la app **ntfy** desde el App Store.
 2. Suscríbete al mismo tema que pusiste en `NTFY_TEMA`.
