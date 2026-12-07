@@ -336,7 +336,7 @@ test('mismos datos en otro navegador: al conectar la hoja se cargan', async () =
   const A = await open({ reply: sh.reply });
   await connect(A.page);
   await addMovement(A.page, { tipo: 'I', monto: '1500', desc: 'Sueldo de Safari' });
-  await A.page.waitForFunction(() => /Hoja al día/.test(document.querySelector('#gsbar').textContent));
+  await A.page.waitForFunction(() => gs.status === 'ok' && !gs.busy && document.querySelector('#gsbar').textContent === '');
   await new Promise(r => setTimeout(r, 600));
   assert.match(sh.db.state, /Sueldo de Safari/);
   // "Edge": navegador nuevo, vacío
@@ -372,7 +372,8 @@ test('con el script anterior (sin "load") la copia a la hoja sigue funcionando',
   await addMovement(page, { monto: '15', desc: 'Pan' });
   await new Promise(r => setTimeout(r, 1000));
   assert.ok(posts.some(p => p.action === 'sync' && p.rows.length === 1));
-  assert.match(await page.textContent('#gsbar'), /Hoja al día/);
+  assert.strictEqual(await page.textContent('#gsbar'), '', 'sin error no se muestra la franja');
+  assert.strictEqual(await page.evaluate(() => gs.status), 'ok');
   await ctx.close();
 });
 
@@ -410,7 +411,7 @@ test('si la sincronización falla, se avisa en la pantalla principal', async () 
   await page.waitForFunction(() => /No se pudo sincronizar/.test(document.querySelector('#gsbar').textContent));
   setReply(() => ({ ok: true }));
   await page.click('#gsbar [data-a="gsnow"]');
-  await page.waitForFunction(() => /Hoja al día/.test(document.querySelector('#gsbar').textContent));
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy && document.querySelector('#gsbar').textContent === '');
   await ctx.close();
 });
 
@@ -715,7 +716,9 @@ test('escenario del calendario: lo planeado hasta esa fecha se ve pagado sin cam
       { id: 12, g: 11, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 2/2', d: '2027-01-10', m: 100, s: 'P' },
       { id: 13, t: 'I', c: 'Sueldo', x: 'Sueldo dic', d: '2026-12-15', m: 2000, s: 'P' }); save(); render(); });
   await page.click('[data-a="cal"]'); await page.fill('#cald', '2026-12-31'); await page.click('.sh .pri[data-a="calok"]');
-  assert.match(await page.textContent('.scn'), /Escenario al 31\/12\/2026/);
+  assert.strictEqual(await page.locator('.scn').count(), 0, 'sin franja naranja');
+  assert.strictEqual(await page.locator('.top .bell.on[data-a="cal"]').count(), 1, 'el calendario se pinta de blanco');
+  assert.match(await page.textContent('.hero'), /Saldo al 31\/12\/2026/);
   assert.match(await page.textContent('.hero'), /S\/ 2,900\.00/);
   await page.click('.tabs button[data-v="debt"]');
   const deb = await page.textContent('#app');
@@ -726,8 +729,9 @@ test('escenario del calendario: lo planeado hasta esa fecha se ve pagado sin cam
   assert.strictEqual((await it.locator('[data-a="tog"]').textContent()).trim(), 'Cobrado · escenario');
   await it.locator('[data-a="tog"]').click();
   assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.s)), ['P', 'P', 'P'], 'tus datos siguen como planeados');
-  await page.click('.scn [data-a="vdx"]');
-  assert.strictEqual(await page.locator('.scn').count(), 0);
+  await page.click('.top [data-a="cal"]'); await page.click('.sh [data-a="vdx"]');
+  assert.strictEqual(await page.locator('.top .bell.on').count(), 0);
+  assert.strictEqual(await page.locator('.sh').count(), 0);
   assert.strictEqual((await page.locator('.item', { hasText: 'Sueldo dic' }).locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
   assert.deepStrictEqual(errors, []);
   await ctx.close();

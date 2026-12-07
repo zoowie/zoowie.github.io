@@ -176,7 +176,11 @@ h2{font-size:13px;font-weight:500;margin:24px 0 8px;color:var(--tx2);letter-spac
 body{font-family:Figtree,system-ui,-apple-system,"Segoe UI",sans-serif}
 .big,.row>b,.tile b,#fm,.dt b,.top h1{font-family:Outfit,Figtree,system-ui,sans-serif}
 #app{padding:0 16px 112px}
-.top{margin:0 -16px;padding:16px 16px 4px;background:var(--band);color:var(--bandtx)}
+.top{margin:0 -16px 16px;padding:16px 16px 20px;background:var(--band);color:var(--bandtx);align-items:flex-start;border-radius:0 0 24px 24px}
+#app:has(> .hero) .top,.top:has(+ .gsbar.bad){border-radius:0;margin-bottom:0;padding-bottom:4px}
+.tbtn{display:flex;flex-direction:column;gap:8px;margin-top:28px}
+#gsbar:empty{display:none}
+.bell.on{background:#fff;border-color:#fff;color:var(--band)}.bell.on:hover{background:#fff}
 .top h1{font-size:20px;font-weight:500}.top small{color:var(--bandmut)}
 .bell{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:var(--bandtx)}
 .bell:hover{background:rgba(255,255,255,.14)}
@@ -321,7 +325,7 @@ function gsPaint(){const e=$('#gsst');if(e)e.textContent=gsMsg();const b=$('#gsb
 // Indicador visible en todas las pestañas: en verde si está al día, en rojo si falló.
 function gsBar(){if(!gs.on)return '<div id="gsbar"></div>';
   if(gs.status==='err'&&!gs.busy)return `<div id="gsbar" class="gsbar bad" role="alert"><span>${I('alert')}No se pudo sincronizar con tu hoja: ${esc(gsMsg())}</span><button class="pill" data-a="gsnow">Reintentar</button></div>`;
-  return `<div id="gsbar" class="gsbar"><span>${gs.busy?I('sync')+'Sincronizando con tu hoja…':gs.status==='ok'?I('cloud')+'Hoja al día · '+new Date(gs.at).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'}):I('cloud')+'Pendiente de sincronizar'}</span></div>`}
+  return '<div id="gsbar"></div>'} // sin error no se muestra nada: el estado queda en Ajustes
 // Cada registro, pago o cambio se envía casi al instante (300 ms para juntar cambios seguidos).
 function gsKick(){if(!gs.on)return;gs.dirty=true;gsPend(true);clearTimeout(gsT);gsT=setTimeout(gsRun,300)}
 // En iPhone, una petición keepalive que Google redirige puede quedarse colgada: solo se usa al cerrar u ocultar la app.
@@ -524,7 +528,8 @@ const ui={tab:'home',mes:todayS().slice(0,7),filt:'all',sheet:false,arm:null,f:n
 ui.av=avisos().length>0;
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
-function head(){const n=avisos().length;const d=new Date();return (ui.vd?`<div class="scn" role="status"><span>${I('cal')}Escenario al <b>${fd(ui.vd)}</b>: lo planeado hasta ese día se ve como pagado. Tus datos no cambian.</span><button class="pill" data-a="vdx">Volver a hoy</button></div>`:'')+`<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;flex-direction:column;gap:8px;margin:12px 0 8px"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell" data-a="cal" aria-label="Ver saldo a una fecha">${I('cal')}</button></div></div>`+gsBar()}
+// Con una fecha elegida en el calendario, su botón se pinta de blanco (sin franja naranja).
+function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div class="tbtn"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell${ui.vd?' on':''}" data-a="cal" aria-label="${ui.vd?'Viendo el saldo al '+fd(ui.vd)+'. Cambiar fecha':'Ver saldo a una fecha'}">${I('cal')}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1" aria-label="Mes anterior">${I('left')}</button><span>${ml(ym)}</span><button data-a="mes" data-v="1" aria-label="Mes siguiente">${I('right')}</button></div>`}
 
 // Libre para gastar: se calcula solo con el saldo real de hoy. Los pagos e ingresos planificados
@@ -696,7 +701,7 @@ function calRes(d){const S=saldoAl(d),n=S.ing-S.gas; // asume que todo lo planea
 function calSheet(){return `<div class="ov" data-a="calx"></div><div class="sh"><h3>Saldo a una fecha</h3>
   <span class="lb">Elige el día</span><input id="cald" type="date" value="${esc(ui.cal)}">
   <div id="calr">${calRes(ui.cal)}</div>
-  <button class="pri" data-a="calok">Ver este saldo en Inicio</button></div>`}
+  <button class="pri" data-a="calok">Ver este saldo en Inicio</button>${ui.vd?'<button class="lnk" data-a="vdx" style="display:block;margin:8px auto 0">Volver a hoy</button>':''}</div>`}
 function sheet(){
   if(ui.cal&&!ui.av)return calSheet();
   if(ui.pp&&!ui.av)return ppSheet();
@@ -770,7 +775,7 @@ function act(a,v){const v0=v;
   if(a==='tab'){if(ui.tab!==v)ui.top=true;ui.tab=v}
   else if(a==='cal')ui.cal=ui.vd||todayS();
   else if(a==='calok'){ui.vd=ui.cal===todayS()?null:ui.cal;if(ui.vd)ui.mes=ui.vd.slice(0,7);else ui.mes=todayS().slice(0,7);ui.cal=null;if(ui.tab!=='home')ui.top=true;ui.tab='home'}
-  else if(a==='vdx'){ui.vd=null;ui.mes=todayS().slice(0,7)}
+  else if(a==='vdx'){ui.vd=null;ui.cal=null;ui.mes=todayS().slice(0,7)}
   else if(a==='calx')ui.cal=null;
   else if(a==='gslx'){gsLoaderOff();gs.noLoader=true}
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
