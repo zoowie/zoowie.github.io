@@ -130,7 +130,8 @@ h2{font-size:13px;font-weight:500;margin:24px 0 8px;color:var(--tx2);letter-spac
 #tip{position:fixed;left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));max-width:488px;margin:0 auto;z-index:8;background:var(--tx);color:var(--bg);border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.16)}
 #tip .ic{margin-right:6px}
 #gsload{position:fixed;inset:0;z-index:40;background:rgba(9,9,11,.42);display:flex;align-items:center;justify-content:center}
-#gsload .gsl{background:var(--card);color:var(--tx);border-radius:16px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;max-width:280px}
+#gsload .gsx{position:absolute;top:8px;right:8px;width:40px;height:40px;border:0;border-radius:50%;background:var(--raised);color:var(--tx);display:grid;place-items:center;padding:0}
+#gsload .gsl{position:relative;background:var(--card);color:var(--tx);border-radius:16px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;max-width:280px}
 #gsload .spin{width:32px;height:32px;border-radius:50%;border:3px solid var(--raised);border-top-color:var(--ac);animation:gsspin .9s linear infinite}
 @keyframes gsspin{to{transform:rotate(360deg)}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -256,7 +257,7 @@ h2{font-size:17px;font-weight:600;color:var(--tx);margin:28px 0 12px}
 <body>
 <div id="app"></div>
 <script>
-const ICN={"cal": "<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/>", "home": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "rec": "<path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\"/><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\"/><path d=\"M12 17.5v-11\"/>", "card": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"2\"/><line x1=\"2\" x2=\"22\" y1=\"10\" y2=\"10\"/>", "pig": "<path d=\"M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z\"/><path d=\"M2 9v1c0 1.1.9 2 2 2h1\"/><path d=\"M16 11h.01\"/>", "chart": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>", "set": "<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/><line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/><line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/><line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/><line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/><line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/><line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/><line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/><line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "sync": "<path d=\"M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16\"/><path d=\"M16 16h5v5\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "stop": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>", "bulb": "<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\"/><path d=\"M9 18h6\"/><path d=\"M10 22h4\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "target": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/>", "left": "<path d=\"m15 18-6-6 6-6\"/>", "right": "<path d=\"m9 18 6-6-6-6\"/>", "down": "<path d=\"m6 9 6 6 6-6\"/>", "up": "<path d=\"m18 15-6-6-6 6\"/>"};
+const ICN={"x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "cal": "<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/>", "home": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "rec": "<path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\"/><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\"/><path d=\"M12 17.5v-11\"/>", "card": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"2\"/><line x1=\"2\" x2=\"22\" y1=\"10\" y2=\"10\"/>", "pig": "<path d=\"M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z\"/><path d=\"M2 9v1c0 1.1.9 2 2 2h1\"/><path d=\"M16 11h.01\"/>", "chart": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>", "set": "<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/><line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/><line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/><line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/><line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/><line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/><line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/><line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/><line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "sync": "<path d=\"M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16\"/><path d=\"M16 16h5v5\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "stop": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>", "bulb": "<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\"/><path d=\"M9 18h6\"/><path d=\"M10 22h4\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "target": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/>", "left": "<path d=\"m15 18-6-6 6-6\"/>", "right": "<path d=\"m9 18 6-6-6-6\"/>", "down": "<path d=\"m6 9 6 6 6-6\"/>", "up": "<path d=\"m18 15-6-6-6 6\"/>"};
 const I=(k,c)=>'<svg class="ic'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+ICN[k]+'</svg>';
 const KEY='cf_app_v1';
 const CATS={I:[],G:[]};
@@ -309,6 +310,7 @@ function gsMsg(){
     if(c==='nokey')return 'Falta definir la clave dentro del script (CLAVE).';
     if(c==='auth')return 'La clave no coincide con la del script.';
     if(c==='big')return 'Hay más de 990 movimientos; la hoja se queda corta.';
+    if(c==='lento')return 'Tu hoja tardó demasiado en responder. Mientras tanto ves lo último guardado en este teléfono. Toca Reintentar.';
     if(c==='net')return 'Sin conexión o la URL no responde. Se reintenta al volver la conexión.';
     if(c==='nontfy')return 'Error del script ('+c+').';
     if(c==='vacio')return 'Tu hoja tiene datos y aquí no hay ninguno: no se borró nada. Toca Reintentar para cargarlos.';
@@ -318,15 +320,21 @@ function gsMsg(){
 function gsPaint(){const e=$('#gsst');if(e)e.textContent=gsMsg();const b=$('#gsbar');if(b)b.outerHTML=gsBar()}
 // Indicador visible en todas las pestañas: en verde si está al día, en rojo si falló.
 function gsBar(){if(!gs.on)return '<div id="gsbar"></div>';
-  if(gs.status==='err')return `<div id="gsbar" class="gsbar bad" role="alert"><span>${I('alert')}No se pudo sincronizar con tu hoja: ${esc(gsMsg())}</span><button class="pill" data-a="gsnow">Reintentar</button></div>`;
+  if(gs.status==='err'&&!gs.busy)return `<div id="gsbar" class="gsbar bad" role="alert"><span>${I('alert')}No se pudo sincronizar con tu hoja: ${esc(gsMsg())}</span><button class="pill" data-a="gsnow">Reintentar</button></div>`;
   return `<div id="gsbar" class="gsbar"><span>${gs.busy?I('sync')+'Sincronizando con tu hoja…':gs.status==='ok'?I('cloud')+'Hoja al día · '+new Date(gs.at).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'}):I('cloud')+'Pendiente de sincronizar'}</span></div>`}
 // Cada registro, pago o cambio se envía casi al instante (300 ms para juntar cambios seguidos).
 function gsKick(){if(!gs.on)return;gs.dirty=true;gsPend(true);clearTimeout(gsT);gsT=setTimeout(gsRun,300)}
+// Nunca se queda esperando para siempre: si tu hoja no responde en GS_MAX ms, se corta y se reintenta.
+const GS_MAX=window.GS_MAX_TEST||20000;
 async function gsPost(payload){
-  let r;
-  try{r=await fetch(gs.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:gs.token,...payload}),keepalive:true,redirect:'follow'})}
-  catch(e){throw {code:'net'}}
-  let j;try{j=await r.json()}catch(e){throw {code:'net'}}
+  let j,tm;const ac=typeof AbortController==='function'?new AbortController():null;
+  const call=(async()=>{let r;
+    try{r=await fetch(gs.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:gs.token,...payload}),keepalive:payload.action!=='load',redirect:'follow',signal:ac?ac.signal:undefined})}
+    catch(e){throw {code:'net'}}
+    try{return await r.json()}catch(e){throw {code:'net'}}})();
+  const limit=new Promise((_,rej)=>{tm=setTimeout(()=>{if(ac)ac.abort();rej({code:'lento'})},GS_MAX)});
+  call.catch(()=>{}); // si se cortó por tiempo, su error ya no importa
+  try{j=await Promise.race([call,limit])}finally{clearTimeout(tm)}
   if(!j||!j.ok)throw {code:(j&&j.error)||'error'};
   return j;
 }
@@ -360,7 +368,7 @@ async function gsRun(){
     let rts=-1;
     if(!gs.legacy){
       try{const r=await gsPost({action:'load'});rts=+r.ts||0;
-        if(r.state&&rts>st.ts){gsApply(r.state,rts);pulled=true}
+        if(r.state&&(rts>st.ts||(rts!==st.ts&&!gsHasPend()))){gsApply(r.state,rts);pulled=true} // la hoja es la fuente principal
         else if(!r.state&&Array.isArray(r.rows)&&r.rows.length&&!gsHasData()){gsFromRows(r);rts=0;gs.rebuilt=true}}
       catch(e){if(e&&e.code==='accion')gs.legacy=true;else throw e}
     }
@@ -375,7 +383,8 @@ async function gsRun(){
     }
     gs.status='ok';gs.at=Date.now();gs.err='';if(!gs.dirty)gsPend(false);
     try{localStorage.setItem('cf_gs_at',String(gs.tried))}catch(e){}
-  }catch(e){gs.status='err';gs.err=(e&&e.code)||'error'}
+  }catch(e){gs.status='err';gs.err=(e&&e.code)||'error';if(gs.err==='lento'&&!gs.retried){gs.retried=true;setTimeout(()=>{if(gs.status==='err')gsRun()},3000)}}
+  if(gs.status==='ok')gs.retried=false;
   gs.busy=false;gsLoaderOff();
   if((pulled||gs.rebuilt)&&typeof render==='function'){gs.rebuilt=false;render()}else gsPaint();
   if(gs.dirty){gs.dirty=false;gsKick()}
@@ -384,8 +393,8 @@ async function gsRun(){
 let gsLT=null;
 function gsLoaderOff(){clearTimeout(gsLT);gsLT=null;const o=document.getElementById('gsload');if(o)o.remove()}
 function gsLoadNow(){if(!gs.on)return;clearTimeout(gsLT);
-  gsLT=setTimeout(()=>{if(!gs.busy||document.getElementById('gsload'))return;const o=document.createElement('div');o.id='gsload';o.setAttribute('role','status');
-    o.innerHTML='<div class="gsl"><span class="spin"></span><b>Cargando tus datos desde tu hoja…</b><span class="mut">Esto puede tardar unos segundos.</span></div>';document.body.appendChild(o)},2000);
+  gsLT=setTimeout(()=>{if(!gs.busy||document.getElementById('gsload')||gsHasData()||gs.noLoader)return;const o=document.createElement('div');o.id='gsload';o.setAttribute('role','status');
+    o.innerHTML='<div class="gsl"><button class="gsx" data-a="gslx" aria-label="Cerrar y sincronizar después">'+I('x')+'</button><span class="spin"></span><b>Cargando tus datos desde tu hoja…</b><span class="mut">Esto puede tardar unos segundos. Puedes cerrar con la x y sincronizar después con «Reintentar» o en Ajustes › Sincronizar ahora.</span></div>';document.body.appendChild(o)},2000);
   return gs.busy?Promise.resolve():gsRun()}
 async function gsToggle(){
   if(gs.on){gs.on=false;gs.status='off';gsSave();return}
@@ -737,6 +746,7 @@ function act(a,v){const v0=v;
   else if(a==='calok'){ui.vd=ui.cal===todayS()?null:ui.cal;if(ui.vd)ui.mes=ui.vd.slice(0,7);else ui.mes=todayS().slice(0,7);ui.cal=null;if(ui.tab!=='home')ui.top=true;ui.tab='home'}
   else if(a==='vdx'){ui.vd=null;ui.mes=todayS().slice(0,7)}
   else if(a==='calx')ui.cal=null;
+  else if(a==='gslx'){gsLoaderOff();gs.noLoader=true}
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
   else if(a==='filt')ui.filt=v;
   else if(a==='av')ui.av=true;

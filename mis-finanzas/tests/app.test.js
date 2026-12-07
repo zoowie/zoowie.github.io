@@ -28,7 +28,7 @@ test.after(async () => { await browser.close(); server.close(); });
 async function open(opts = {}) {
   const ctx = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...(opts.device ? devices[opts.device] : {}) });
   const page = await ctx.newPage();
-  if (opts.clock) await page.clock.install();
+  if (opts.clock) { await page.clock.install(); await page.addInitScript(() => { window.GS_MAX_TEST = 2e9; }); } // con reloj simulado, los saltos de 15 min no son esperas reales de la red
   if (opts.init) await page.addInitScript(opts.init);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -718,6 +718,46 @@ test('escenario del calendario: lo planeado hasta esa fecha se ve pagado sin cam
   await page.click('.scn [data-a="vdx"]');
   assert.strictEqual(await page.locator('.scn').count(), 0);
   assert.strictEqual((await page.locator('.item', { hasText: 'Sueldo dic' }).locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('si la hoja no responde, la carga no se queda colgada: avisa y deja usar la app', async () => {
+  const init = () => { window.GS_MAX_TEST = 1500; if (sessionStorage.getItem('s2')) return; sessionStorage.setItem('s2', '1');
+    localStorage.setItem('cf_gs', JSON.stringify({ on: true, url: 'https://script.google.com/macros/s/PRUEBA/exec', token: 'k' }));
+    localStorage.setItem('cf_app_v1', JSON.stringify({ cfg: { s0: 300, ok: true }, mov: [{ id: 1, t: 'G', c: 'Otros', x: 'Pan', d: '2026-12-01', m: 5, s: 'R' }], ts: 5 })); };
+  const { ctx, page, errors } = await open({ init, reply: () => ({ ok: true, ts: 0, state: '' }), delay: 60000, keepAvisos: true });
+  await page.click('.sh .pri[data-a="avx"]');
+  await new Promise(r => setTimeout(r, 2500));
+  assert.strictEqual(await page.locator('#gsload').count(), 0, 'con datos en el teléfono no bloquea la pantalla');
+  assert.match(await page.textContent('.hero .big'), /295\.00/, 'muestra lo guardado en el teléfono');
+  await page.waitForFunction(() => /tardó demasiado/.test(document.querySelector('#gsbar').textContent), null, { timeout: 8000 });
+  assert.strictEqual(await page.evaluate(() => gs.busy), false, 'no queda ocupada para siempre');
+  await ctx.close();
+});
+
+test('la hoja es la fuente principal: al abrir se usan sus datos si aquí no hay cambios sin enviar', async () => {
+  const sh = sheetStore();
+  sh.db.ts = 10; sh.db.state = JSON.stringify({ cfg: { s0: 900, ok: true }, mov: [], ts: 10 });
+  const init = () => { if (sessionStorage.getItem('s3')) return; sessionStorage.setItem('s3', '1');
+    localStorage.setItem('cf_gs', JSON.stringify({ on: true, url: 'https://script.google.com/macros/s/PRUEBA/exec', token: 'k' }));
+    localStorage.setItem('cf_app_v1', JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [{ id: 1, t: 'G', c: 'Otros', x: 'Viejo', d: '2026-12-01', m: 5, s: 'R' }], ts: 99 })); };
+  const { ctx, page, posts } = await open({ init, reply: sh.reply, keepAvisos: true });
+  await page.click('.sh .pri[data-a="avx"]');
+  await page.waitForFunction(() => /900\.00/.test(document.querySelector('.hero .big').textContent));
+  assert.ok(!posts.some(p => p.action === 'sync'), 'no pisa la hoja con lo del teléfono');
+  await ctx.close();
+});
+
+test('la ventana de carga tiene una x para cerrarla y sincronizar después', async () => {
+  const sh = sheetStore();
+  sh.db.ts = Date.now(); sh.db.state = JSON.stringify({ cfg: { s0: 40 }, mov: [] });
+  const { ctx, page, errors } = await open({ reply: sh.reply, init: seeded, keepAvisos: true, delay: 5000 });
+  await page.click('.sh .pri[data-a="avx"]');
+  await page.waitForSelector('#gsload', { timeout: 4000 });
+  await page.click('#gsload [data-a="gslx"]');
+  assert.strictEqual(await page.locator('#gsload').count(), 0, 'se cierra con la x');
+  await page.waitForFunction(() => /40\.00/.test(document.querySelector('.hero .big').textContent), null, { timeout: 8000 });
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
