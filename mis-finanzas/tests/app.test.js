@@ -422,12 +422,11 @@ test('libre para gastar y análisis usan el saldo real, no lo planeado', async (
   const txt = await page.textContent('#app');
   assert.match(await page.textContent('.hero .big'), /S\/\s*100\.00/);
   const dias = await page.evaluate(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate() - t.getDate() + 1; });
-  const comp = fut.slice(0, 7) === new Date().toISOString().slice(0, 7) ? 500 : 0; // el gasto planeado cuenta si vence este mes
-  const libreEsp = Math.max(0, 100 - comp);
+  const libreEsp = 100; // lo planificado no se descuenta
   if (libreEsp > 0) {
     const porDia = (libreEsp / dias).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    assert.ok(txt.includes('S/ ' + porDia), 'por día = (saldo real − comprometido) / días restantes (' + porDia + ')');
-  } else assert.match(txt, /ya está comprometido/);
+    assert.ok(txt.includes('S/ ' + porDia), 'por día = saldo real / días restantes (' + porDia + ')');
+  }
   assert.doesNotMatch(txt, /3,100/, 'el ingreso planeado no se cuenta');
   assert.match(txt, /Aún no hay movimientos reales para analizar/);
   await ctx.close();
@@ -490,15 +489,18 @@ test('si la carga es rápida no aparece el indicador', async () => {
 async function setSaldo(page, v) { await page.click('[data-a="set"]'); await page.fill('#cs0', v); await page.click('[data-a="savecfg"]'); }
 const hoyMas = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-test('libre para gastar descuenta los pagos planificados del mes', async () => {
+test('libre para gastar usa solo el saldo real: un pago planificado no lo reduce', async () => {
   const { ctx, page } = await open();
   await setSaldo(page, '1000');
-  await page.click('.tabs .plus'); await page.fill('#fm', '300'); await page.click('.sh .chip[data-v="Servicios"]');
-  await page.fill('#fd', hoyMas(0)); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
+  await page.click('.tabs .plus'); await page.fill('#fm', '750'); await page.click('.sh .chip[data-v="Deudas"]'); await page.fill('#fx', 'Ivan');
+  await page.click('.sh .seg button[data-a="dm"][data-v="U"]'); await page.fill('#fd', hoyMas(1)); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
   await page.click('.tabs button[data-v="home"]');
+  const L = await page.evaluate(() => libre());
+  assert.strictEqual(L.free, 1000);
+  assert.ok(Math.abs(L.porDia - 1000 / L.left) < 0.01);
   const txt = await page.textContent('#app');
-  assert.match(txt, /menos S\/ 300\.00 ya comprometido/);
-  assert.match(txt, /Libre para gastar.*S\/ 700\.00/s);
+  assert.match(txt, /Libre para gastar.*S\/ 1,000\.00/s);
+  assert.match(txt, /Tienes S\/ 750\.00 en pagos planificados este mes|^(?![\s\S]*comprometido)/);
   await ctx.close();
 });
 

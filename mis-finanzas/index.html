@@ -341,22 +341,22 @@ const ICO={bad:'⛔',warn:'⚠️',info:'💡',ok:'✅'};
 function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;gap:8px"><button class="bell" data-a="av" aria-label="Avisos">🔔${n?`<i>${n}</i>`:''}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1">‹</button><span>${ml(ym)}</span><button data-a="mes" data-v="1">›</button></div>`}
 
-// Libre para gastar: saldo real menos lo que ya está comprometido (gastos planeados vencidos o de este mes).
-// Los ingresos planeados no se cuentan hasta que llegan, para no gastar dinero que aún no tienes.
+// Libre para gastar: se calcula solo con el saldo real de hoy. Los pagos e ingresos planificados
+// no cambian el cálculo hasta que se ejecutan (se muestran aparte, como referencia).
 const FIJOS=['Deudas','Ahorro','Servicios','Suscripciones'];
 function libre(){const td=todayS(),cm=td.slice(0,7),t=new Date(),dim=new Date(t.getFullYear(),t.getMonth()+1,0).getDate(),dia=t.getDate(),left=dim-dia+1;
   const comp=st.mov.filter(v=>v.t==='G'&&v.s==='P'&&v.d.slice(0,7)<=cm).reduce((a,v)=>a+v.m,0);
-  const sr=saldoReal(),free=Math.max(0,sr-comp),porDia=free/left;
+  const sr=saldoReal(),free=Math.max(0,sr),porDia=free/left; // solo el saldo real: lo planificado no se descuenta hasta que se paga
   // Ritmo: gasto real del día a día (sin deudas, ahorro, servicios ni suscripciones) en lo que va del mes.
   const vari=st.mov.filter(v=>v.t==='G'&&v.s==='R'&&v.d.slice(0,7)===cm&&v.d<=td&&!FIJOS.includes(v.c)).reduce((a,v)=>a+v.m,0);
   const ritmo=vari/dia,dura=ritmo>0?Math.floor(free/ritmo):null;
   return {sr,comp,free,porDia,left,ritmo,dura}}
 function libreCard(){const L=libre();
-  const tip=L.free<=0?'<div class="mut neg" style="margin-top:6px">Lo que tienes ya está comprometido con pagos planificados de este mes.</div>'
+  const tip=L.free<=0?'<div class="mut neg" style="margin-top:6px">Tu saldo real está en cero o negativo.</div>'
     :`<div class="mut" style="margin-top:6px">≈ <b>${money(L.porDia)}</b> por día · ${L.left} día${L.left>1?'s':''} hasta fin de mes</div>`;
   const beh=L.ritmo>0?(L.ritmo>L.porDia+.005?`<div class="av warn" style="margin:8px 0 0"><span>⚠️</span><div><b>Vas gastando ${money(L.ritmo)} por día</b><span class="mut">Más de lo que te alcanza (${money(L.porDia)}). A este ritmo te quedarías sin dinero libre en ${L.dura} día${L.dura===1?'':'s'}.</span></div></div>`
     :`<div class="mut" style="margin-top:4px">Vas gastando ${money(L.ritmo)} por día: estás dentro de lo planificado.</div>`):'';
-  return `<div class="card"><div class="row"><div><b>Libre para gastar</b><div class="mut">Saldo real${L.comp>.005?' menos '+money(L.comp)+' ya comprometido':''}</div></div><b class="${L.free<=0?'neg':'pos'}">${money(L.free)}</b></div>${tip}${beh}</div>`}
+  return `<div class="card"><div class="row"><div><b>Libre para gastar</b><div class="mut">Según tu saldo real de hoy</div></div><b class="${L.free<=0?'neg':'pos'}">${money(L.free)}</b></div>${tip}${beh}${L.comp>.005?`<div class="mut" style="margin-top:6px;font-size:11.5px">Tienes ${money(L.comp)} en pagos planificados este mes; se descontarán cuando los marques como pagados.</div>`:''}</div>`}
 function home(){
   const ym=ui.mes,M=mes(ym,true),MP=mes(ym),n=M.ing-M.gas,cm=todayS().slice(0,7),sr=saldoReal(),free=Math.max(0,sr);
   const dim=new Date(+cm.slice(0,4),+cm.slice(5),0).getDate(),left=dim-new Date().getDate()+1;
@@ -551,7 +551,7 @@ function render(){
 }
 // Consejo tras registrar un gasto: cuánto puedes gastar por día desde hoy (solo informativo).
 function tipGasto(){const L=libre(),o=document.getElementById('tip');if(o)o.remove();const d=document.createElement('div');d.id='tip';d.setAttribute('role','status');
-  d.innerHTML=L.free>0?`💡 Consejo: desde hoy puedes gastar hasta <b>${money(L.porDia)}</b> por día hasta fin de mes.`:'💡 Consejo: ya no te queda dinero libre este mes sin tocar lo planificado.';
+  d.innerHTML=L.free>0?`💡 Consejo: desde hoy puedes gastar hasta <b>${money(L.porDia)}</b> por día hasta fin de mes.`:'💡 Consejo: tu saldo real está en cero; evita nuevos gastos hasta recibir un ingreso.';
   document.body.appendChild(d);setTimeout(()=>{const x=document.getElementById('tip');if(x)x.remove()},7000)}
 function openSheet(t){ui.av=false;ui.sheet=true;ui.f={t:t==='I'?'I':'G',m:'',c:t==='I'?(CATS.I[0]||'Otros ingresos'):t==='A'?'Ahorro':'Otros',x:'',d:todayS(),s:'R',r:'1',n:'6',c0:'1',ct:'12',a:'',cur:'PEN',dm:'C'}}
 function act(a,v){const v0=v;
