@@ -56,7 +56,9 @@ function doPost(e) {
     }
     if (body.action === 'load') {
       const e = leerEstado();
-      return salida({ ok: true, ts: e.ts, state: e.state });
+      if (e.state) return salida({ ok: true, ts: e.ts, state: e.state });
+      // Sin copia completa (por ejemplo, tras restaurar una versión de la hoja): se envían las filas para reconstruir.
+      return salida(Object.assign({ ok: true, ts: 0, state: '' }, leerFilas()));
     }
     return salida({ ok: false, error: 'accion' });
   } catch (err) {
@@ -111,6 +113,8 @@ function sincronizar(b) {
 
   // Lo que había antes, para avisar por correo solo de lo nuevo o de lo que pasó a Real.
   const antes = leerAnteriores(mov);
+  // Protección: nunca vaciar una hoja con datos, salvo que el usuario haya borrado todo a propósito en la app.
+  if (!n && Object.keys(antes).length && !b.borrar) throw new Error('vacio');
 
   // Columnas de texto: ID, Descripción, Serie (así un "=" o un número no se interpreta)
   ['A', 'E', 'J'].forEach(c => mov.getRange(c + '5:' + c + ULTIMA_FILA).setNumberFormat('@'));
@@ -133,6 +137,24 @@ function sincronizar(b) {
   res.getRange('F32:F43').setValues(lims.map(l => [l]));
 
   try { correoCambios(antes, filas); } catch (err) {}
+}
+
+function leerFilas() {
+  const ss = SpreadsheetApp.getActive(), mov = ss.getSheetByName('Movimientos'), res = ss.getSheetByName('Resumen');
+  const o = { rows: [], s0: 0, cats: [], lims: [] };
+  if (mov) {
+    const ult = Math.min(mov.getLastRow(), ULTIMA_FILA);
+    if (ult >= 5) o.rows = mov.getRange(5, 1, ult - 4, 10).getValues().filter(r => r[0] !== '').map(r => {
+      const f = r[1] instanceof Date ? Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd') : String(r[1]);
+      return [String(r[0]), f, r[2], r[3], r[4], Number(r[5]) || 0, r[6], r[7], r[8], r[9]];
+    });
+  }
+  if (res) {
+    o.s0 = Number(res.getRange('C3').getValue()) || 0;
+    o.cats = res.getRange('B32:B43').getValues().map(r => String(r[0]));
+    o.lims = res.getRange('F32:F43').getValues().map(r => r[0]);
+  }
+  return o;
 }
 
 function leerAnteriores(mov) {

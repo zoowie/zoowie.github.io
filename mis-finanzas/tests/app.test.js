@@ -422,12 +422,11 @@ test('libre para gastar y análisis usan el saldo real, no lo planeado', async (
   const txt = await page.textContent('#app');
   assert.match(await page.textContent('.hero .big'), /S\/\s*100\.00/);
   const dias = await page.evaluate(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate() - t.getDate() + 1; });
-  const comp = fut.slice(0, 7) === new Date().toISOString().slice(0, 7) ? 500 : 0; // el gasto planeado cuenta si vence este mes
-  const libreEsp = Math.max(0, 100 - comp);
+  const libreEsp = 100; // lo planificado no se descuenta
   if (libreEsp > 0) {
     const porDia = (libreEsp / dias).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    assert.ok(txt.includes('S/ ' + porDia), 'por día = (saldo real − comprometido) / días restantes (' + porDia + ')');
-  } else assert.match(txt, /ya está comprometido/);
+    assert.ok(txt.includes('S/ ' + porDia), 'por día = saldo real / días restantes (' + porDia + ')');
+  }
   assert.doesNotMatch(txt, /3,100/, 'el ingreso planeado no se cuenta');
   assert.match(txt, /Aún no hay movimientos reales para analizar/);
   await ctx.close();
@@ -490,15 +489,18 @@ test('si la carga es rápida no aparece el indicador', async () => {
 async function setSaldo(page, v) { await page.click('[data-a="set"]'); await page.fill('#cs0', v); await page.click('[data-a="savecfg"]'); }
 const hoyMas = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-test('libre para gastar descuenta los pagos planificados del mes', async () => {
+test('libre para gastar usa solo el saldo real: un pago planificado no lo reduce', async () => {
   const { ctx, page } = await open();
   await setSaldo(page, '1000');
-  await page.click('.tabs .plus'); await page.fill('#fm', '300'); await page.click('.sh .chip[data-v="Servicios"]');
-  await page.fill('#fd', hoyMas(0)); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
+  await page.click('.tabs .plus'); await page.fill('#fm', '750'); await page.click('.sh .chip[data-v="Deudas"]'); await page.fill('#fx', 'Ivan');
+  await page.click('.sh .seg button[data-a="dm"][data-v="U"]'); await page.fill('#fd', hoyMas(1)); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
   await page.click('.tabs button[data-v="home"]');
+  const L = await page.evaluate(() => libre());
+  assert.strictEqual(L.free, 1000);
+  assert.ok(Math.abs(L.porDia - 1000 / L.left) < 0.01);
   const txt = await page.textContent('#app');
-  assert.match(txt, /menos S\/ 300\.00 ya comprometido/);
-  assert.match(txt, /Libre para gastar.*S\/ 700\.00/s);
+  assert.match(txt, /Libre para gastar.*S\/ 1,000\.00/s);
+  assert.match(txt, /Tienes S\/ 750\.00 en pagos planificados este mes|^(?![\s\S]*comprometido)/);
   await ctx.close();
 });
 
@@ -520,5 +522,53 @@ test('al registrar un gasto muestra el consejo de gasto diario', async () => {
   await page.waitForSelector('#tip');
   assert.match(await page.textContent('#tip'), /Consejo: desde hoy puedes gastar hasta S\/ [\d,.]+ por día/);
   await addMovement(page, { tipo: 'I', monto: '20', desc: 'Venta' });
+  await ctx.close();
+});
+
+test('con el script anterior, un navegador vacío no borra la hoja aunque cambies ajustes', async () => {
+  const { ctx, page, posts } = await open({ reply: b => b.action === 'load' ? { ok: false, error: 'accion' } : { ok: true } });
+  await connect(page);
+  await page.click('.tabs button[data-v="mant"]');
+  await page.click('[data-a="set"]'); await page.fill('#cs0', '50'); await page.click('[data-a="savecfg"]');
+  await new Promise(r => setTimeout(r, 1000));
+  assert.strictEqual(posts.filter(p => p.action === 'sync').length, 0, 'no envía una lista vacía');
+  await ctx.close();
+});
+
+test('"Borrar todos mis datos" sí vacía la hoja a propósito', async () => {
+  const sh = sheetStore();
+  const { ctx, page, posts } = await open({ reply: sh.reply });
+  await connect(page);
+  await addMovement(page, { monto: '5', desc: 'x' });
+  await new Promise(r => setTimeout(r, 900));
+  await page.click('.tabs button[data-v="mov"]');
+  await page.click('[data-a="reset"]'); await page.click('[data-a="reset"]');
+  await new Promise(r => setTimeout(r, 900));
+  const last = posts.filter(p => p.action === 'sync').pop();
+  assert.strictEqual(last.rows.length, 0);
+  assert.strictEqual(last.borrar, true);
+  await ctx.close();
+});
+
+test('recupera tus datos desde las filas de una hoja restaurada', async () => {
+  const sent = [];
+  const reply = b => {
+    if (b.action === 'load') return { ok: true, ts: 0, state: '', s0: 628.82, cats: ['Ahorro', 'Deudas'], lims: [200, ''], rows: [
+      ['1001', '2026-12-01', 'Ingreso', 'Sueldo', 'Sueldo dic', 3000, 'Real', '', '', ''],
+      ['1002', '2026-12-20', 'Gasto', 'Deudas', 'Celular · cuota 1/2', 80, 'Planeado', '', '', 'Celular'],
+      ['1003', '2027-01-20', 'Gasto', 'Deudas', 'Celular · cuota 2/2', 80, 'Planeado', '', '', 'Celular'],
+      ['1004', '2026-12-05', 'Gasto', 'Alimentación', 'Helados', 8, 'Real', '', '', 'Helados']] };
+    if (b.action === 'sync') { sent.push(b); return { ok: true }; }
+    return { ok: false, error: 'accion' };
+  };
+  const { ctx, page } = await open({ reply });
+  await connect(page);
+  await page.click('.tabs button[data-v="home"]');
+  assert.match(await page.textContent('.hero .big'), /S\/\s*3,620\.82/);
+  await page.click('.tabs button[data-v="debt"]');
+  assert.match(await page.textContent('#app'), /Celular/);
+  assert.match(await page.textContent('#app'), /2 cuotas/);
+  await new Promise(r => setTimeout(r, 900));
+  assert.ok(sent.length && sent[sent.length - 1].rows.length === 4 && sent[sent.length - 1].state, 'vuelve a guardar la copia completa');
   await ctx.close();
 });
