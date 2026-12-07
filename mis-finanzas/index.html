@@ -327,18 +327,43 @@ function gsKick(){if(!gs.on)return;gs.dirty=true;gsPend(true);clearTimeout(gsT);
 // En iPhone, una petición keepalive que Google redirige puede quedarse colgada: solo se usa al cerrar u ocultar la app.
 // Nunca se queda esperando para siempre: si tu hoja no responde en GS_MAX ms, se corta y se reintenta.
 const GS_MAX=window.GS_MAX_TEST||40000;
-async function gsPost(payload){
+async function gsPost(payload,max){
   let j,tm;const ac=typeof AbortController==='function'?new AbortController():null;
   const call=(async()=>{let r;
     try{r=await fetch(gs.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:gs.token,...payload}),keepalive:document.visibilityState==='hidden',redirect:'follow',signal:ac?ac.signal:undefined})}
     catch(e){throw {code:'net'}}
     try{return await r.json()}catch(e){throw {code:'net'}}})();
-  const limit=new Promise((_,rej)=>{tm=setTimeout(()=>{if(ac)ac.abort();rej({code:'lento'})},GS_MAX)});
+  const limit=new Promise((_,rej)=>{tm=setTimeout(()=>{if(ac)ac.abort();rej({code:'lento'})},max||GS_MAX)});
   call.catch(()=>{}); // si se cortó por tiempo, su error ya no importa
   try{j=await Promise.race([call,limit])}finally{clearTimeout(tm)}
   if(!j||!j.ok)throw {code:(j&&j.error)||'error'};
   return j;
 }
+// Lectura por <script> (JSONP): en algunos iPhone la respuesta de un POST a Google (que pasa por una redirección)
+// nunca llega aunque la hoja ya respondió. Un <script> se carga como cualquier página y sí llega.
+let gsCbN=0;
+function gsJsonp(payload,max){return new Promise((res,rej)=>{
+  const cb='__gs'+Date.now().toString(36)+(gsCbN++),s=document.createElement('script');let done=false;
+  const fin=()=>{done=true;clearTimeout(t);window[cb]=()=>{};s.remove()};
+  window[cb]=o=>{if(!done){fin();res(o)}};
+  s.onerror=()=>{if(!done){fin();rej({code:'net'})}};
+  s.onload=()=>setTimeout(()=>{if(!done){fin();rej({code:'viejo'})}},0); // cargó pero no respondió: script de la hoja sin actualizar
+  const t=setTimeout(()=>{if(!done){fin();rej({code:'lento'})}},max||GS_MAX);
+  s.src=gs.url+(gs.url.includes('?')?'&':'?')+'cb='+cb+'&q='+encodeURIComponent(JSON.stringify({token:gs.token,...payload}));
+  document.head.appendChild(s)})}
+async function gsGet(payload,max){const j=await (window.GS_JSONP?window.GS_JSONP({token:gs.token,...payload}):gsJsonp(payload,max));
+  if(!j||!j.ok)throw {code:(j&&j.error)||'error'};return j}
+// Lee la hoja: primero por <script>; si el script de la hoja aún es el anterior, por POST como antes.
+async function gsRead(payload){try{return await gsGet(payload)}catch(e){if(e&&(e.code==='viejo'||e.code==='net'))return gsPost(payload);throw e}}
+const GS_SYNC=window.GS_MAX_TEST||15000;
+// Envía los cambios. Si la respuesta no llega (iPhone), confirma leyendo la fecha guardada en la hoja.
+async function gsSend(payload){
+  try{return await gsPost(payload,GS_SYNC)}
+  catch(e){if(!e||(e.code!=='lento'&&e.code!=='net'))throw e;
+    for(let i=0;i<3;i++){await new Promise(r=>setTimeout(r,i||e.code==='net'?2500:0));
+      try{const v=await gsGet({action:'ver'});if(+v.ts===+payload.ts)return {ok:true,confirmado:true}}
+      catch(x){if(x&&(x.code==='viejo'||x.code==='accion'))throw e}}
+    throw e}}
 const gsHasData=()=>st.mov.length>0||st.goals.length>0;
 // Reconstruye tus datos desde las filas de la hoja (cuando la hoja no tiene la copia completa, por ejemplo tras restaurar una versión).
 function gsFromRows(r){const b=blank(),G={};
@@ -368,7 +393,7 @@ async function gsRun(){
     if(!gsUrlOk(gs.url))throw {code:'url'};
     let rts=-1;
     if(!gs.legacy){
-      try{const r=await gsPost({action:'load'});rts=+r.ts||0;
+      try{const r=await gsRead({action:'load'});rts=+r.ts||0;
         if(r.state&&(rts>st.ts||(rts!==st.ts&&!gsHasPend()))){gsApply(r.state,rts);pulled=true} // la hoja es la fuente principal
         else if(!r.state&&Array.isArray(r.rows)&&r.rows.length&&!gsHasData()){gsFromRows(r);rts=0;gs.rebuilt=true}}
       catch(e){if(e&&e.code==='accion')gs.legacy=true;else throw e}
@@ -379,7 +404,7 @@ async function gsRun(){
       const rows=gsRows();
       if(rows.length>990)throw {code:'big'};
       const g=st.cats.G.map(c=>c.n).slice(0,12),first=st.mov.map(v=>v.d).sort()[0]||'';
-      await gsPost({action:'sync',rows,s0:st.cfg.s0,first,cats:g,lims:g.map(k=>LIM[k]||''),state:JSON.stringify(st),ts:st.ts,borrar:!!st.reset});
+      await gsSend({action:'sync',rows,s0:st.cfg.s0,first,cats:g,lims:g.map(k=>LIM[k]||''),state:JSON.stringify(st),ts:st.ts,borrar:!!st.reset});
       if(st.reset){delete st.reset;try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
     }
     gs.status='ok';gs.at=Date.now();gs.err='';if(!gs.dirty)gsPend(false);

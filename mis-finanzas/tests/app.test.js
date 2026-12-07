@@ -36,12 +36,22 @@ async function open(opts = {}) {
   const posts = [];
   let reply = opts.reply || (() => ({ ok: true }));
   const delay = opts.delay || 0;
+  const lost = opts.lost; // simula el iPhone: la hoja procesa el POST pero su respuesta nunca llega
   await page.route('https://script.google.com/**', async route => {
-    const body = JSON.parse(route.request().postData() || '{}');
+    const req = route.request();
+    const u = new URL(req.url());
+    const cb = u.searchParams.get('cb');
+    const body = JSON.parse((cb ? u.searchParams.get('q') : req.postData()) || '{}');
+    body._via = cb ? 'get' : 'post';
     posts.push(body);
     const r = reply(body);
     if (delay) await new Promise(res => setTimeout(res, delay));
     if (r === 'abort') return route.abort();
+    if (cb) {
+      if (opts.oldScript) return route.fulfill({ status: 200, contentType: 'text/plain', body: 'Mis Finanzas: script activo' });
+      return route.fulfill({ status: 200, contentType: 'application/javascript', body: cb + '(' + JSON.stringify(r) + ')' });
+    }
+    if (lost) return; // nunca responde
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
   });
   page.setDefaultTimeout(8000);
@@ -308,6 +318,7 @@ function sheetStore() {
   return { db, reply: b => {
     if (b.token !== 'k') return { ok: false, error: 'auth' };
     if (b.action === 'load') return { ok: true, ts: db.ts, state: db.state };
+    if (b.action === 'ver') return { ok: true, ts: db.ts };
     if (b.action === 'sync') { db.rows = b.rows; if (typeof b.state === 'string') { db.state = b.state; db.ts = b.ts; } return { ok: true }; }
     return { ok: false, error: 'accion' };
   } };
@@ -772,9 +783,63 @@ test('iPhone: las sincronizaciones normales no usan keepalive (con la redirecci�
   await page.evaluate(() => { const f = window.fetch; window.__n = 0; window.fetch = (u, o) => { window.__n++; window.__ka(!!(o && o.keepalive)); return f(u, o); }; });
   await page.click('.sh .pri[data-a="avx"]');
   await page.click('.tabs .plus'); await page.fill('#fm', '12'); await page.fill('#fx', 'Pan'); await page.click('.sh .pri[data-a="save"]');
-  await page.waitForFunction(() => window.__n >= 2 && gs.status === 'ok' && !gs.busy);
-  assert.ok(ka.length >= 2, 'hubo carga y envío');
+  await page.waitForFunction(() => window.__n >= 1 && gs.status === 'ok' && !gs.busy);
+  assert.ok(ka.length >= 1, 'hubo envío');
   assert.ok(ka.every(v => v === false), 'ninguna usa keepalive: ' + ka);
   assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+const GS_INIT = (key, extra) => `(() => { window.GS_MAX_TEST = 2000; if (sessionStorage.getItem('${key}')) return; sessionStorage.setItem('${key}', '1');
+  localStorage.setItem('cf_gs', JSON.stringify({ on: true, url: 'https://script.google.com/macros/s/PRUEBA/exec', token: 'k' }));
+  localStorage.setItem('cf_app_v1', JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [], ts: 1 })); ${extra || ''} })()`;
+async function registrar(page) {
+  await addMovement(page, { tipo: 'I', monto: 2650, desc: 'Sueldo prueba' });
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy && !gs.dirty, null, { timeout: 15000 });
+  await addMovement(page, { tipo: 'G', monto: 12.5, desc: 'Pan prueba' });
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy && !gs.dirty, null, { timeout: 15000 });
+}
+
+test('iPhone sin respuestas: lee la hoja por <script> y confirma lo enviado, sin mostrar error', async () => {
+  const sh = sheetStore();
+  sh.db.ts = 1; sh.db.state = JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [], ts: 1 });
+  const { ctx, page, errors, posts } = await open({ init: GS_INIT('l1'), reply: sh.reply, lost: true, keepAvisos: true });
+  await dismissAvisos(page);
+  await registrar(page);
+  assert.ok(posts.some(p => p.action === 'load' && p._via === 'get'), 'la carga va por <script>');
+  assert.ok(posts.some(p => p.action === 'ver' && p._via === 'get'), 'confirma leyendo la fecha de la hoja');
+  assert.deepStrictEqual(sh.db.rows.map(r => [r[2], r[4], r[5], r[6]]).sort(), [['Gasto', 'Pan prueba', 12.5, 'Real'], ['Ingreso', 'Sueldo prueba', 2650, 'Real']]);
+  assert.strictEqual(JSON.parse(sh.db.state).mov.length, 2, 'la copia completa también llegó');
+  assert.strictEqual(await page.locator('#gsbar.bad').count(), 0, 'no aparece "No se pudo sincronizar"');
+  assert.match(await page.textContent('.hero .big'), /2,737\.50/);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('registros de ingresos y gastos llegan a la hoja (conexión normal)', async () => {
+  const sh = sheetStore();
+  const { ctx, page, errors, posts } = await open({ init: GS_INIT('l2'), reply: sh.reply, keepAvisos: true });
+  await dismissAvisos(page);
+  await registrar(page);
+  assert.ok(!posts.some(p => p.action === 'ver'), 'con respuesta normal no hace falta confirmar');
+  assert.deepStrictEqual(sh.db.rows.map(r => [r[2], r[3], r[5]]).sort(), [['Gasto', 'Otros', 12.5], ['Ingreso', 'Sueldo', 2650]].sort((a, b) => a[0] < b[0] ? -1 : 1));
+  // Abrir en otro teléfono trae lo mismo desde la hoja.
+  const B = await open({ reply: sh.reply });
+  await connect(B.page);
+  await B.page.waitForFunction(() => st.mov.length === 2, null, { timeout: 10000 });
+  await B.page.click('.tabs button[data-v="home"]');
+  assert.match(await B.page.textContent('.hero .big'), /2,737\.50/);
+  assert.deepStrictEqual(errors, []);
+  await B.ctx.close(); await ctx.close();
+});
+
+test('si el script de la hoja aún no está actualizado, sigue funcionando como antes', async () => {
+  const sh = sheetStore();
+  const { ctx, page, errors, posts } = await open({ init: GS_INIT('l4'), reply: sh.reply, oldScript: true, keepAvisos: true });
+  await dismissAvisos(page);
+  await registrar(page);
+  assert.ok(posts.some(p => p.action === 'load' && p._via === 'post'), 'vuelve a leer por POST');
+  assert.strictEqual(sh.db.rows.length, 2);
+  assert.strictEqual(await page.locator('#gsbar.bad').count(), 0);
   await ctx.close();
 });
