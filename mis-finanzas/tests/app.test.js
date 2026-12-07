@@ -432,7 +432,7 @@ test('libre para gastar y análisis usan el saldo real, no lo planeado', async (
   await ctx.close();
 });
 
-test('los movimientos se listan de más reciente a más antiguo', async () => {
+test('los meses se listan del más reciente al más antiguo', async () => {
   const { ctx, page } = await open();
   for (const [dia, desc] of [['2026-10-05', 'Viejo'], ['2026-12-20', 'Nuevo'], ['2026-11-10', 'Medio']]) {
     await page.click('.tabs .plus'); await page.fill('#fm', '5'); await page.fill('#fx', desc); await page.fill('#fd', dia);
@@ -576,7 +576,7 @@ test('recupera tus datos desde las filas de una hoja restaurada', async () => {
 // ===== Nuevo diseño (diciembre 2026) =====
 const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 
-test('movimientos ordenados por su fecha, de la más reciente a la más antigua', async () => {
+test('movimientos: dentro del mes, del día 1 al último', async () => {
   const { ctx, page } = await open();
   const ym = hoy();
   for (const [dia, desc] of [[ym + '-15', 'Quince'], [ym + '-31'.replace(/-31$/, '-28'), 'Veintiocho'], [ym + '-10', 'Diez']]) {
@@ -586,11 +586,11 @@ test('movimientos ordenados por su fecha, de la más reciente a la más antigua'
   }
   await page.click('.tabs button[data-v="mov"]');
   let txt = await page.textContent('#app');
-  assert.ok(txt.indexOf('Veintiocho') < txt.indexOf('Quince') && txt.indexOf('Quince') < txt.indexOf('Diez'), 'por fecha, de la más reciente a la más antigua');
+  assert.ok(txt.indexOf('Diez') < txt.indexOf('Quince') && txt.indexOf('Quince') < txt.indexOf('Veintiocho'), 'del día 1 al último');
   // Marcar uno como pagado no cambia el orden.
   await page.locator('.item', { hasText: 'Diez' }).locator('[data-a="tog"]').click();
   txt = await page.textContent('#app');
-  assert.ok(txt.indexOf('Quince') < txt.indexOf('Diez'), 'pagar no cambia el orden');
+  assert.ok(txt.indexOf('Diez') < txt.indexOf('Quince'), 'pagar no cambia el orden');
   await ctx.close();
 });
 
