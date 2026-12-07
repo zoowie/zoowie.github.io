@@ -43,7 +43,7 @@ function load({ props = {}, sheets = [] } = {}) {
   const fetches = [], mails = [], triggers = [];
   const ctx = {
     console,
-    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
+    ContentService: { MimeType: { JSON: 'json', JAVASCRIPT: 'js' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     MailApp: { sendEmail: o => mails.push(o) },
@@ -267,4 +267,18 @@ test('sin copia completa, load devuelve las filas para reconstruir (hoja restaur
   assert.strictEqual(r.s0, 628.82);
   assert.strictEqual(r.cats[0], 'Ahorro');
   assert.strictEqual(r.lims[0], 200);
+});
+
+test('lectura por GET (JSONP) para el iPhone: load y ver responden, sync por GET no se permite', () => {
+  const { post, ctx } = load({ props: { CLAVE: 'k' } });
+  post({ token: 'k', action: 'sync', rows: ROWS, s0: 500, first: '2026-12-01', cats: [], lims: [], state: '{"mov":[]}', ts: 77 });
+  const get = (q, cb = 'cb1') => { const t = ctx.doGet({ parameter: { cb, q: JSON.stringify(q) } }).text; const m = /^([\w$]+)\((.*)\)$/s.exec(t); return [m[1], JSON.parse(m[2])]; };
+  const [n, r] = get({ token: 'k', action: 'load' });
+  assert.strictEqual(n, 'cb1');
+  assert.strictEqual(r.ts, 77); assert.strictEqual(r.state, '{"mov":[]}');
+  assert.deepStrictEqual(get({ token: 'k', action: 'ver' })[1], { ok: true, ts: 77 });
+  assert.strictEqual(get({ token: 'mala', action: 'load' })[1].error, 'auth');
+  assert.strictEqual(get({ token: 'k', action: 'sync', rows: [] })[1].error, 'accion');
+  assert.strictEqual(get({ token: 'k', action: 'load' }, 'x);alert(1)//')[0], 'xalert1');
+  assert.match(ctx.doGet({ parameter: {} }).text, /script activo/);
 });

@@ -30,39 +30,52 @@ function prop(nombre, porDefecto) {
 function clave() { const c = prop('CLAVE', CLAVE_POR_DEFECTO); return c === 'CAMBIA-ESTA-CLAVE' ? '' : c; }
 function temaNtfy() { const t = prop('NTFY_TEMA', NTFY_TEMA_POR_DEFECTO); return t === 'mis-finanzas-CAMBIA-ESTE-TEMA' ? '' : t; }
 
-function doGet() {
-  return ContentService.createTextOutput('Mis Finanzas: script activo');
+// Lectura por GET (JSONP): la app carga esta respuesta como un <script>, que el iPhone recibe sin problemas
+// aunque la respuesta de un POST (que Google redirige) a veces no le llega. Solo permite leer (load / ver).
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (!p.cb) return ContentService.createTextOutput('Mis Finanzas: script activo');
+  const cb = String(p.cb).replace(/[^A-Za-z0-9_$]/g, '').slice(0, 40) || 'cb';
+  let body = null;
+  try { body = JSON.parse(p.q || ''); } catch (err) {}
+  const o = !body ? { ok: false, error: 'json' } : (body.action === 'load' || body.action === 'ver') ? atender(body) : { ok: false, error: 'accion' };
+  return ContentService.createTextOutput(cb + '(' + JSON.stringify(o) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
 function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return salida({ ok: false, error: 'json' }); }
+  return salida(atender(body));
+}
+
+function atender(body) {
   const k = clave();
-  if (!k) return salida({ ok: false, error: 'nokey' });
-  if (!body || typeof body.token !== 'string' || body.token !== k) return salida({ ok: false, error: 'auth' });
+  if (!k) return { ok: false, error: 'nokey' };
+  if (!body || typeof body.token !== 'string' || body.token !== k) return { ok: false, error: 'auth' };
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     if (body.action === 'ping') {
-      if (!temaNtfy()) return salida({ ok: false, error: 'nontfy' });
+      if (!temaNtfy()) return { ok: false, error: 'nontfy' };
       avisar('Prueba de aviso', 'Los avisos de Mis Finanzas funcionan.', 3);
-      return salida({ ok: true });
+      return { ok: true };
     }
     if (body.action === 'sync') {
       sincronizar(body);
       asegurarAvisoDiario();
       if (typeof body.state === 'string') guardarEstado(body.state, Number(body.ts) || Date.now());
-      return salida({ ok: true });
+      return { ok: true };
     }
+    if (body.action === 'ver') return { ok: true, ts: leerEstado().ts };
     if (body.action === 'load') {
       const e = leerEstado();
-      if (e.state) return salida({ ok: true, ts: e.ts, state: e.state });
+      if (e.state) return { ok: true, ts: e.ts, state: e.state };
       // Sin copia completa (por ejemplo, tras restaurar una versión de la hoja): se envían las filas para reconstruir.
-      return salida(Object.assign({ ok: true, ts: 0, state: '' }, leerFilas()));
+      return Object.assign({ ok: true, ts: 0, state: '' }, leerFilas());
     }
-    return salida({ ok: false, error: 'accion' });
+    return { ok: false, error: 'accion' };
   } catch (err) {
-    return salida({ ok: false, error: String(err && err.message || err).slice(0, 80) });
+    return { ok: false, error: String(err && err.message || err).slice(0, 80) };
   } finally {
     try { lock.releaseLock(); } catch (x) {}
   }
