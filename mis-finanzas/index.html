@@ -159,6 +159,9 @@ h2{font-size:13px;font-weight:500;margin:24px 0 8px;color:var(--tx2);letter-spac
 .sh .mut[style*="margin-top:6px"]{margin-top:4px!important}
 .sh .pri{margin-top:8px;padding:12px}
 .sh input[type=date]{min-height:38px}
+@keyframes flashrow{0%{background:var(--acs);box-shadow:0 0 0 8px var(--acs)}100%{background:transparent;box-shadow:0 0 0 8px transparent}}
+.item.fl{animation:flashrow 1.8s var(--ease) both;border-radius:8px}
+@media (prefers-reduced-motion:reduce){.item.fl{animation-duration:.01s}}
 </style>
 <style>
 /* ===== Versión 2 · rediseño completo =====
@@ -676,7 +679,15 @@ function render(){
   const o=$('.sh'),sc=o?o.scrollTop:0;
   $('#app').innerHTML=body+'<div class="tabs"><div>'+T.map(t=>t?`<button class="${ui.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`:'<button class="plus" data-a="open" data-v="G" aria-label="Agregar movimiento">'+I('plus')+'</button>').join('')+'</div></div>'+sheet()+askHtml();
   const n=$('.sh');if(n&&sc)n.scrollTop=sc;
+  flashNew();
 }
+// Pequeña actualización visual: al volver a Movimientos tras registrar o cambiar la fecha de un movimiento, la lista se reordena por fecha y lo nuevo se resalta un momento.
+let seenMov=null;
+function flashNew(){if(ui.tab!=='mov'){return}const now=new Map(st.mov.map(v=>[v.id,v.d]));
+  if(seenMov&&seenMov.size){const ch=[...now].filter(([id,d])=>seenMov.get(id)!==d).map(([id])=>id);let first=null;
+    ch.forEach(id=>{const b=document.querySelector('#app .item [data-v="'+id+'"]'),it=b&&b.closest('.item');if(it){it.classList.add('fl');first=first||it}});
+    if(first&&!document.querySelector('.sh'))first.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+  seenMov=now}
 // Consejo tras registrar un gasto: cuánto puedes gastar por día desde hoy (solo informativo).
 function tipGasto(){const L=libre(),o=document.getElementById('tip');if(o)o.remove();const d=document.createElement('div');d.id='tip';d.setAttribute('role','status');
   d.innerHTML=L.free>0?`${I('bulb')}Consejo: desde hoy puedes gastar hasta <b>${money(L.porDia)}</b> por día hasta fin de mes.`:I('bulb')+'Consejo: tu saldo real está en cero; evita nuevos gastos hasta recibir un ingreso.';
