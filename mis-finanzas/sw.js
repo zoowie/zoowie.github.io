@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el teléfono para que abra sin internet.
 // Al cambiar archivos de la app, sube el número de CACHE para que se actualicen.
-const CACHE = 'mis-finanzas-v16';
+const CACHE = 'mis-finanzas-v17';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
