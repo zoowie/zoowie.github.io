@@ -20,10 +20,11 @@ function makeSheet(name) {
     name, cells, rules: {}, ruleRanges: {},
     get(r, c) { return cells.get(r + ',' + c); },
     getRange(a, b, nr, nc) {
-      const g = typeof a === 'string' ? parseA1(a) : { r: a, c: b, nr: nr || 1, nc: nc || 1 };
+      const g = a === 'A:A' ? { r: 1, c: 1, nr: 2000, nc: 1 } : typeof a === 'string' ? parseA1(a) : { r: a, c: b, nr: nr || 1, nc: nc || 1 };
       const range = {
         setValues(v) { assert.strictEqual(v.length, g.nr); v.forEach((row, i) => { assert.strictEqual(row.length, g.nc); row.forEach((x, j) => cells.set((g.r + i) + ',' + (g.c + j), x)); }); return range; },
         setValue(x) { cells.set(g.r + ',' + g.c, x); return range; },
+        getValue() { const v = cells.get(g.r + ',' + g.c); return v === undefined ? '' : v; },
         getValues() { const o = []; for (let i = 0; i < g.nr; i++) { const row = []; for (let j = 0; j < g.nc; j++) { const v = cells.get((g.r + i) + ',' + (g.c + j)); row.push(v === undefined ? '' : v); } o.push(row); } return o; },
         clearContent() { for (let i = 0; i < g.nr; i++) for (let j = 0; j < g.nc; j++) cells.delete((g.r + i) + ',' + (g.c + j)); return range; },
         setNumberFormat() { return range; }, setFontWeight() { return range; },
@@ -33,7 +34,7 @@ function makeSheet(name) {
       return range;
     },
     getLastRow() { let m = 0; for (const k of cells.keys()) m = Math.max(m, +k.split(',')[0]); return m; },
-    setFrozenRows() {}
+    setFrozenRows() {}, hideSheet() { sheet.hidden = true; }
   };
   return sheet;
 }
@@ -149,4 +150,24 @@ test('relaja las listas desplegables estrictas para que entren los ingresos', ()
   assert.deepStrictEqual(mov.ruleRanges[4], [5, 996]);
   assert.strictEqual(mov.ruleRanges[3], undefined);
   assert.strictEqual(mov.get(5, 4), 'Sueldo');
+});
+
+test('guarda una copia completa y la devuelve con load (otro navegador)', () => {
+  const { post, book } = load({ props: { CLAVE: 'k' } });
+  assert.deepStrictEqual(post({ token: 'k', action: 'load' }), { ok: true, ts: 0, state: '' });
+  const big = JSON.stringify({ mov: Array.from({ length: 1500 }, (_, i) => ({ id: i, x: "Descripción larga del movimiento " + i })) });
+  assert.ok(big.length > 40000 * 1.5, 'prueba con más de un trozo');
+  post({ token: 'k', action: 'sync', rows: [], state: big, ts: 1234 });
+  assert.ok(book.get('_app').hidden);
+  const r = post({ token: 'k', action: 'load' });
+  assert.strictEqual(r.ts, 1234);
+  assert.strictEqual(r.state, big);
+  // Una versión más corta reemplaza a la anterior sin dejar restos
+  post({ token: 'k', action: 'sync', rows: [], state: '{"mov":[]}', ts: 5678 });
+  assert.deepStrictEqual(post({ token: 'k', action: 'load' }), { ok: true, ts: 5678, state: '{"mov":[]}' });
+});
+
+test('load también exige la clave', () => {
+  const { post } = load({ props: { CLAVE: 'k' } });
+  assert.strictEqual(post({ token: 'x', action: 'load' }).error, 'auth');
 });

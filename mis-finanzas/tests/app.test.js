@@ -227,15 +227,16 @@ test('Google Sheets: se sincroniza sola cada 15 minutos y al abrir la app', asyn
     localStorage.setItem('cf_gs_at', String(Date.now() - 20 * 60 * 1000));
   };
   const { ctx, page, posts } = await open({ clock: true, init });
+  const runs = () => posts.filter(p => p.action === 'load').length;
   await tick(page, 2000);
-  assert.strictEqual(posts.length, 1, 'al abrir, si pasaron 15 min, sincroniza de inmediato');
+  assert.strictEqual(runs(), 1, 'al abrir revisa la hoja de inmediato');
   await tick(page, 10 * 60 * 1000);
-  assert.strictEqual(posts.length, 1, 'antes de 15 min no repite');
+  assert.strictEqual(runs(), 1, 'antes de 15 min no repite');
   await tick(page, 6 * 60 * 1000);
-  assert.strictEqual(posts.length, 2, 'a los 15 min sincroniza otra vez');
+  assert.strictEqual(runs(), 2, 'a los 15 min sincroniza otra vez');
   await tick(page, 15 * 60 * 1000);
-  assert.strictEqual(posts.length, 3);
-  assert.ok(posts.every(p => p.action === 'sync' && p.token === 'k'));
+  assert.strictEqual(runs(), 3);
+  assert.ok(posts.every(p => p.token === 'k'));
   await ctx.close();
 });
 
@@ -252,6 +253,7 @@ test('Google Sheets: con error no insiste cada minuto, espera 15 min', async () 
   assert.strictEqual(posts.length, 1);
   await tick(page, 6 * 60 * 1000);
   assert.strictEqual(posts.length, 2);
+  assert.match(await page.textContent('#gsbar'), /No se pudo sincronizar/);
   await ctx.close();
 });
 
@@ -294,5 +296,144 @@ test('"Probar aviso" sin ntfy aclara que la hoja sí está conectada', async () 
   await page.fill('#gst', 'k');
   await page.click('[data-a="gsping"]');
   await page.waitForFunction(() => /La conexión con tu hoja funciona/.test(document.body.textContent));
+  await ctx.close();
+});
+
+// Hoja simulada compartida: guarda filas y la copia completa, como el script real.
+function sheetStore() {
+  const db = { ts: 0, state: '', rows: [] };
+  return { db, reply: b => {
+    if (b.token !== 'k') return { ok: false, error: 'auth' };
+    if (b.action === 'load') return { ok: true, ts: db.ts, state: db.state };
+    if (b.action === 'sync') { db.rows = b.rows; if (typeof b.state === 'string') { db.state = b.state; db.ts = b.ts; } return { ok: true }; }
+    return { ok: false, error: 'accion' };
+  } };
+}
+async function connect(page) {
+  await page.click('.tabs button[data-v="mant"]');
+  await page.fill('#gsu', SCRIPT_URL);
+  await page.fill('#gst', 'k');
+  await page.click('[data-a="gstog"]');
+  await page.waitForFunction(() => /Al día/.test(document.querySelector('#gsst').textContent));
+}
+
+test('mismos datos en otro navegador: al conectar la hoja se cargan', async () => {
+  const sh = sheetStore();
+  const A = await open({ reply: sh.reply });
+  await connect(A.page);
+  await addMovement(A.page, { tipo: 'I', monto: '1500', desc: 'Sueldo de Safari' });
+  await A.page.waitForFunction(() => /Hoja al día/.test(document.querySelector('#gsbar').textContent));
+  await new Promise(r => setTimeout(r, 600));
+  assert.match(sh.db.state, /Sueldo de Safari/);
+  // "Edge": navegador nuevo, vacío
+  const B = await open({ reply: sh.reply });
+  assert.match(await B.page.textContent('.hero .big'), /S\/\s*0\.00/);
+  await connect(B.page);
+  await B.page.click('.tabs button[data-v="home"]');
+  assert.match(await B.page.textContent('.hero .big'), /S\/\s*1,500\.00/);
+  // Lo que se registra en B llega a A al volver a abrirla
+  await addMovement(B.page, { monto: '200', desc: 'Compra desde Edge' });
+  await new Promise(r => setTimeout(r, 1200));
+  await A.page.reload();
+  await new Promise(r => setTimeout(r, 1200));
+  await dismissAvisos(A.page);
+  await A.page.click('.tabs button[data-v="mov"]');
+  assert.match(await A.page.textContent('#app'), /Compra desde Edge/);
+  await A.ctx.close(); await B.ctx.close();
+});
+
+test('un navegador vacío nunca borra los datos de la hoja', async () => {
+  const sh = sheetStore();
+  sh.db.ts = Date.now() - 1000; sh.db.state = JSON.stringify({ cfg: { s0: 50 }, mov: [{ id: 1, t: 'I', c: 'Sueldo', d: '2026-12-01', m: 10, s: 'R', x: 'Previo' }] });
+  const B = await open({ reply: sh.reply });
+  await connect(B.page);
+  assert.match(sh.db.state, /Previo/);
+  assert.strictEqual(B.posts.filter(p => p.action === 'sync').length, 0);
+  await B.ctx.close();
+});
+
+test('con el script anterior (sin "load") la copia a la hoja sigue funcionando', async () => {
+  const { ctx, page, posts } = await open({ reply: b => b.action === 'load' ? { ok: false, error: 'accion' } : { ok: true } });
+  await connect(page);
+  await addMovement(page, { monto: '15', desc: 'Pan' });
+  await new Promise(r => setTimeout(r, 1000));
+  assert.ok(posts.some(p => p.action === 'sync' && p.rows.length === 1));
+  assert.match(await page.textContent('#gsbar'), /Hoja al día/);
+  await ctx.close();
+});
+
+test('se sincroniza al instante al registrar y al pagar una cuota', async () => {
+  const sh = sheetStore();
+  const { ctx, page, posts } = await open({ reply: sh.reply });
+  await connect(page);
+  const n0 = posts.filter(p => p.action === 'sync').length;
+  await addMovement(page, { monto: '12', desc: 'Taxi' });
+  await new Promise(r => setTimeout(r, 900));
+  assert.strictEqual(posts.filter(p => p.action === 'sync').length, n0 + 1, 'registro');
+  // Cuota planificada que vence hoy -> "Ya pagué"
+  await page.click('.tabs .plus');
+  await page.fill('#fm', '80');
+  await page.click('.sh .chip[data-v="Deudas"]');
+  await page.fill('#fx', 'Celular');
+  await page.click('.sh .pri[data-a="save"]');
+  await new Promise(r => setTimeout(r, 900));
+  const n1 = posts.filter(p => p.action === 'sync').length;
+  await page.click('.tabs button[data-v="home"]');
+  const ask = page.locator('[data-a="askyes"]');
+  if (await ask.count()) await ask.click(); else await page.locator('[data-a="tog"]').first().click();
+  await new Promise(r => setTimeout(r, 900));
+  assert.strictEqual(posts.filter(p => p.action === 'sync').length, n1 + 1, 'pago de cuota');
+  assert.ok(sh.db.rows.some(r => r[3] === 'Deudas' && r[6] === 'Real'));
+  await ctx.close();
+});
+
+test('si la sincronización falla, se avisa en la pantalla principal', async () => {
+  const { ctx, page, setReply } = await open();
+  await connect(page);
+  setReply(() => 'abort');
+  await addMovement(page, { monto: '9', desc: 'Café' });
+  await page.click('.tabs button[data-v="home"]');
+  await page.waitForFunction(() => /No se pudo sincronizar/.test(document.querySelector('#gsbar').textContent));
+  setReply(() => ({ ok: true }));
+  await page.click('#gsbar [data-a="gsnow"]');
+  await page.waitForFunction(() => /Hoja al día/.test(document.querySelector('#gsbar').textContent));
+  await ctx.close();
+});
+
+test('libre para gastar y análisis usan el saldo real, no lo planeado', async () => {
+  const { ctx, page } = await open();
+  await page.click('[data-a="set"]'); await page.fill('#cs0', '100'); await page.click('[data-a="savecfg"]');
+  // Ingreso futuro planeado y gasto futuro planeado: no deben cambiar el saldo real ni lo libre
+  const d = new Date(); d.setDate(d.getDate() + 20);
+  const fut = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  for (const [tipo, monto] of [['I', '3000'], ['G', '500']]) {
+    await page.click('.tabs .plus');
+    if (tipo === 'I') await page.click('.sh .seg button[data-v="I"]');
+    await page.fill('#fm', monto); await page.fill('#fd', fut);
+    await page.click('.sh .seg button[data-a="est"][data-v="P"]');
+    await page.click('.sh .pri[data-a="save"]');
+  }
+  await page.click('.tabs button[data-v="home"]');
+  await page.click('.nav [data-v="-1"]').catch(() => {});
+  await page.evaluate(() => { ui.mes = todayS().slice(0, 7); render(); });
+  const txt = await page.textContent('#app');
+  assert.match(await page.textContent('.hero .big'), /S\/\s*100\.00/);
+  const dias = await page.evaluate(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate() - t.getDate() + 1; });
+  const porDia = (100 / dias).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  assert.ok(txt.includes('S/ ' + porDia), 'por día = saldo real / días restantes (' + porDia + ')');
+  assert.match(txt, /Aún no hay movimientos reales para analizar/);
+  await ctx.close();
+});
+
+test('los movimientos se listan de más reciente a más antiguo', async () => {
+  const { ctx, page } = await open();
+  for (const [dia, desc] of [['2026-10-05', 'Viejo'], ['2026-12-20', 'Nuevo'], ['2026-11-10', 'Medio']]) {
+    await page.click('.tabs .plus'); await page.fill('#fm', '5'); await page.fill('#fx', desc); await page.fill('#fd', dia);
+    await page.click('.sh .pri[data-a="save"]');
+  }
+  await page.click('.tabs button[data-v="mov"]');
+  await page.click('[data-a="allm"]');
+  const txt = await page.textContent('#app');
+  assert.ok(txt.indexOf('Nuevo') < txt.indexOf('Medio') && txt.indexOf('Medio') < txt.indexOf('Viejo'));
   await ctx.close();
 });

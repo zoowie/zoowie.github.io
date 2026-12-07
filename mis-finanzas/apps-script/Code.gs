@@ -1,5 +1,5 @@
 /**
- * Mis Finanzas: puente entre la app y esta hoja de Google, más avisos diarios al celular.
+ * Mis Finanzas: puente entre la app y esta hoja de Google (en los dos sentidos), más avisos diarios al celular.
  * Pégalo en Extensiones > Apps Script de la hoja "Control Finanzas".
  *
  * 1) Define tu clave y tu tema de ntfy. Recomendado: Configuración del proyecto (engranaje) >
@@ -49,7 +49,12 @@ function doPost(e) {
     }
     if (body.action === 'sync') {
       sincronizar(body);
+      if (typeof body.state === 'string') guardarEstado(body.state, Number(body.ts) || Date.now());
       return salida({ ok: true });
+    }
+    if (body.action === 'load') {
+      const e = leerEstado();
+      return salida({ ok: true, ts: e.ts, state: e.state });
     }
     return salida({ ok: false, error: 'accion' });
   } catch (err) {
@@ -130,6 +135,35 @@ function relajarValidaciones(mov) {
       mov.getRange(5, c, ULTIMA_FILA - 4, 1).setDataValidation(regla.copy().setAllowInvalid(true).build());
     }
   }
+}
+
+/* ---------- Copia completa de los datos de la app ----------
+ * Para que la app muestre lo mismo en Safari, Chrome, Edge o en otro dispositivo, la hoja guarda
+ * una copia completa (en una pestaña oculta "_app"). Al abrir la app en un navegador nuevo, se carga desde aquí.
+ * A1 = fecha (ms) de la última versión; A2 en adelante = los datos en trozos de 40 000 caracteres. */
+const TROZO = 40000;
+function hojaEstado(crear) {
+  const ss = SpreadsheetApp.getActive();
+  let h = ss.getSheetByName('_app');
+  if (!h && crear) { h = ss.insertSheet('_app'); try { h.hideSheet(); } catch (err) {} }
+  return h;
+}
+function guardarEstado(estado, ts) {
+  const h = hojaEstado(true);
+  const partes = [];
+  for (let i = 0; i < estado.length; i += TROZO) partes.push([estado.slice(i, i + TROZO)]);
+  h.getRange('A:A').clearContent();
+  h.getRange(1, 1).setValue(String(ts));
+  if (partes.length) h.getRange(2, 1, partes.length, 1).setNumberFormat('@').setValues(partes);
+}
+function leerEstado() {
+  const h = hojaEstado(false);
+  if (!h) return { ts: 0, state: '' };
+  const ult = h.getLastRow();
+  if (ult < 2) return { ts: 0, state: '' };
+  const ts = Number(h.getRange(1, 1).getValue()) || 0;
+  const state = h.getRange(2, 1, ult - 1, 1).getValues().map(r => String(r[0])).join('');
+  return { ts: ts, state: state };
 }
 
 /* ---------- Avisos ---------- */
