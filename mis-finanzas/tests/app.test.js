@@ -35,10 +35,12 @@ async function open(opts = {}) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   const posts = [];
   let reply = opts.reply || (() => ({ ok: true }));
+  const delay = opts.delay || 0;
   await page.route('https://script.google.com/**', async route => {
     const body = JSON.parse(route.request().postData() || '{}');
     posts.push(body);
     const r = reply(body);
+    if (delay) await new Promise(res => setTimeout(res, delay));
     if (r === 'abort') return route.abort();
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
   });
@@ -46,7 +48,7 @@ async function open(opts = {}) {
   await page.goto(base);
   // Al abrir por primera vez la app muestra sus avisos (por ejemplo "Configura tu saldo inicial"): se cierran.
   const avx = page.locator('.sh .pri[data-a="avx"]');
-  if (await avx.count()) await avx.click();
+  if (!opts.keepAvisos && await avx.count()) await avx.click();
   return { ctx, page, errors, posts, setReply: f => { reply = f; } };
 }
 
@@ -186,6 +188,7 @@ test('Google Sheets: si falla la red, reintenta al recuperar la conexión', asyn
   setReply(() => ({ ok: true }));
   const b2 = posts.length;
   await page.reload();
+  await dismissAvisos(page);
   await page.waitForTimeout(3000);
   assert.ok(posts.length > b2);
   assert.strictEqual(posts[posts.length - 1].rows.length, 2);
@@ -435,5 +438,46 @@ test('los movimientos se listan de más reciente a más antiguo', async () => {
   await page.click('[data-a="allm"]');
   const txt = await page.textContent('#app');
   assert.ok(txt.indexOf('Nuevo') < txt.indexOf('Medio') && txt.indexOf('Medio') < txt.indexOf('Viejo'));
+  await ctx.close();
+});
+
+const seeded = () => {
+  if (sessionStorage.getItem('seeded')) return;
+  sessionStorage.setItem('seeded', '1');
+  localStorage.setItem('cf_gs', JSON.stringify({ on: true, url: 'https://script.google.com/macros/s/PRUEBA/exec', token: 'k' }));
+};
+
+test('al abrir, la carga desde la hoja empieza al tocar "Entendido"', async () => {
+  const sh = sheetStore();
+  sh.db.ts = Date.now(); sh.db.state = JSON.stringify({ cfg: { s0: 75, ok: false }, mov: [] });
+  const { ctx, page, posts } = await open({ reply: sh.reply, init: seeded, keepAvisos: true });
+  await new Promise(r => setTimeout(r, 800));
+  assert.strictEqual(posts.length, 0, 'no carga mientras se ven los avisos');
+  await page.click('.sh .pri[data-a="avx"]');
+  await page.waitForFunction(() => /75\.00/.test(document.querySelector('.hero .big').textContent));
+  assert.strictEqual(posts[0].action, 'load');
+  await ctx.close();
+});
+
+test('si la carga tarda más de 2 segundos aparece el indicador, y se quita al terminar', async () => {
+  const sh = sheetStore();
+  sh.db.ts = Date.now(); sh.db.state = JSON.stringify({ cfg: { s0: 40 }, mov: [] });
+  const { ctx, page } = await open({ reply: sh.reply, init: seeded, keepAvisos: true, delay: 3500 });
+  await page.click('.sh .pri[data-a="avx"]');
+  await new Promise(r => setTimeout(r, 1500));
+  assert.strictEqual(await page.locator('#gsload').count(), 0, 'antes de 2 s no aparece');
+  await page.waitForSelector('#gsload', { timeout: 3000 });
+  assert.match(await page.textContent('#gsload'), /Cargando tus datos/);
+  await page.waitForSelector('#gsload', { state: 'detached', timeout: 6000 });
+  assert.match(await page.textContent('.hero .big'), /40\.00/);
+  await ctx.close();
+});
+
+test('si la carga es rápida no aparece el indicador', async () => {
+  const sh = sheetStore();
+  const { ctx, page } = await open({ reply: sh.reply, init: seeded, keepAvisos: true, delay: 300 });
+  await page.click('.sh .pri[data-a="avx"]');
+  await new Promise(r => setTimeout(r, 2600));
+  assert.strictEqual(await page.locator('#gsload').count(), 0);
   await ctx.close();
 });

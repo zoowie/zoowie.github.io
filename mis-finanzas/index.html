@@ -79,6 +79,11 @@ h2{font-size:12px;margin:20px 0 8px;color:var(--mut);text-transform:uppercase;le
 .gsbar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut);margin:-4px 0 10px}
 .gsbar.bad{background:var(--card);border:1px solid var(--bad);border-left:4px solid var(--bad);color:var(--bad);border-radius:12px;padding:8px 10px;margin:0 0 10px}
 .gsbar .pill{white-space:nowrap}
+#gsload{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+#gsload .gsl{background:var(--card);color:var(--tx);border-radius:18px;padding:22px 24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;max-width:280px}
+#gsload .spin{width:34px;height:34px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--ac);animation:gsspin .9s linear infinite}
+@keyframes gsspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#gsload .spin{animation-duration:3s}}
 /* Ventanas compactas: que todo (incluido Guardar) se vea sin deslizar en teléfonos pequeños */
 .sh{padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));max-height:94%;max-height:94dvh}
 .sh h3{margin:0 0 6px;font-size:16px}
@@ -205,13 +210,20 @@ async function gsRun(){
     gs.status='ok';gs.at=Date.now();gs.err='';if(!gs.dirty)gsPend(false);
     try{localStorage.setItem('cf_gs_at',String(gs.tried))}catch(e){}
   }catch(e){gs.status='err';gs.err=(e&&e.code)||'error'}
-  gs.busy=false;
+  gs.busy=false;gsLoaderOff();
   if(pulled&&typeof render==='function')render();else gsPaint();
   if(gs.dirty){gs.dirty=false;gsKick()}
 }
+// Carga desde la hoja con indicador: solo aparece si tarda más de 2 segundos.
+let gsLT=null;
+function gsLoaderOff(){clearTimeout(gsLT);gsLT=null;const o=document.getElementById('gsload');if(o)o.remove()}
+function gsLoadNow(){if(!gs.on)return;clearTimeout(gsLT);
+  gsLT=setTimeout(()=>{if(!gs.busy||document.getElementById('gsload'))return;const o=document.createElement('div');o.id='gsload';o.setAttribute('role','status');
+    o.innerHTML='<div class="gsl"><span class="spin"></span><b>Cargando tus datos desde tu hoja…</b><span class="mut">Esto puede tardar unos segundos.</span></div>';document.body.appendChild(o)},2000);
+  return gs.busy?Promise.resolve():gsRun()}
 async function gsToggle(){
   if(gs.on){gs.on=false;gs.status='off';gsSave();return}
-  gs.on=true;gs.status='';gs.legacy=false;gsSave();await gsRun();
+  gs.on=true;gs.status='';gs.legacy=false;gs.boot=true;gsSave();await gsLoadNow();
 }
 let gsPing='';
 async function gsTest(){
@@ -510,7 +522,7 @@ function act(a,v){const v0=v;
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
   else if(a==='filt')ui.filt=v;
   else if(a==='av')ui.av=true;
-  else if(a==='avx')ui.av=false;
+  else if(a==='avx'){ui.av=false;if(!gs.boot){gs.boot=true;gsLoadNow()}}
   else if(a==='open')openSheet(v);
   else if(a==='close')ui.sheet=false;
   else if(a==='tipo'){ui.f.t=v;ui.f.c=CATS[v][0]==='Ahorro'?'Otros':CATS[v][0]}
@@ -619,7 +631,8 @@ function gsAuto(){if(gs.on&&!gs.busy&&document.visibilityState!=='hidden'&&Date.
 setInterval(gsAuto,60*1000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')gsAuto()});
 // Al abrir: trae lo más nuevo de la hoja (por si registraste desde otro navegador) o envía lo pendiente.
-if(gs.on)gsRun();
+// Si al abrir se muestran los avisos, la carga empieza al tocar "Entendido"; si no, de inmediato.
+if(gs.on&&!ui.av){gs.boot=true;gsLoadNow()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&gs.on&&!gs.busy&&Date.now()-(gs.tried||0)>60000)gsRun()});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
