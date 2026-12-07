@@ -576,29 +576,21 @@ test('recupera tus datos desde las filas de una hoja restaurada', async () => {
 // ===== Nuevo diseño (diciembre 2026) =====
 const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 
-test('dentro del mes, lo último que registraste o pagaste aparece primero', async () => {
+test('movimientos ordenados por su fecha, de la más reciente a la más antigua', async () => {
   const { ctx, page } = await open();
   const ym = hoy();
-  // "Luz" se registra primero con fecha posterior; "Taxi" después con fecha anterior.
-  for (const [dia, desc, pend] of [[ym + '-20', 'Luz', true], [ym + '-02', 'Taxi', false]]) {
+  for (const [dia, desc] of [[ym + '-15', 'Quince'], [ym + '-31'.replace(/-31$/, '-28'), 'Veintiocho'], [ym + '-10', 'Diez']]) {
     await page.click('.tabs .plus'); await page.fill('#fm', '10'); await page.fill('#fx', desc); await page.fill('#fd', dia);
-    if (pend) await page.click('.sh .seg button[data-a="est"][data-v="P"]');
+    await page.click('.sh .seg button[data-a="est"][data-v="P"]');
     await page.click('.sh .pri[data-a="save"]');
-    await new Promise(r => setTimeout(r, 700)); // los ids nuevos se separan unos cientos de ms entre sí
   }
   await page.click('.tabs button[data-v="mov"]');
   let txt = await page.textContent('#app');
-  assert.ok(txt.indexOf('Taxi') < txt.indexOf('Luz'), 'el último registrado va primero');
-  // Al marcar "Luz" como pagada pasa arriba.
-  await new Promise(r => setTimeout(r, 700));
-  await page.locator('.item', { hasText: 'Luz' }).locator('[data-a="tog"]').click();
+  assert.ok(txt.indexOf('Veintiocho') < txt.indexOf('Quince') && txt.indexOf('Quince') < txt.indexOf('Diez'), 'por fecha, de la más reciente a la más antigua');
+  // Marcar uno como pagado no cambia el orden.
+  await page.locator('.item', { hasText: 'Diez' }).locator('[data-a="tog"]').click();
   txt = await page.textContent('#app');
-  assert.ok(txt.indexOf('Luz') < txt.indexOf('Taxi'), 'lo último que pagaste va primero');
-  // Y se mantiene al recargar.
-  await page.reload(); await dismissAvisos(page);
-  await page.click('.tabs button[data-v="mov"]');
-  txt = await page.textContent('#app');
-  assert.ok(txt.indexOf('Luz') < txt.indexOf('Taxi'), 'el orden se mantiene al recargar');
+  assert.ok(txt.indexOf('Quince') < txt.indexOf('Diez'), 'pagar no cambia el orden');
   await ctx.close();
 });
 
