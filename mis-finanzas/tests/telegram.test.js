@@ -41,7 +41,7 @@ const HOY = new Date(), AYER = new Date(HOY.getFullYear(), HOY.getMonth(), HOY.g
 function load(props = {}) {
   const book = new Map();
   const mails = [], triggers = [], tg = { calls: [], updates: [], nid: 100, uid: 1 };
-  const clock = { hour: 8 };
+  const clock = { hour: 9 };
   const ctx = {
     console,
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
@@ -112,14 +112,17 @@ test('sin token no hace nada (ni llama a Telegram)', () => {
   assert.strictEqual(s.tg.calls.length, 0);
 });
 
-test('con token, la sincronización instala la revisión cada minuto y el repaso de las 6 p. m.', () => {
+test('con token, la sincronización instala la revisión cada minuto, el aviso de las 9 y los repasos de las 2 p. m. y 8 p. m.', () => {
   const s = listo();
   const fns = s.triggers.map(t => t.fn).sort();
-  assert.deepStrictEqual(fns, ['avisoDiario', 'repasoTelegram', 'revisarTelegram']);
+  assert.deepStrictEqual(fns, ['avisoDiario', 'repasoTelegram', 'repasoTelegram', 'revisarTelegram']);
   assert.strictEqual(s.triggers.find(t => t.fn === 'revisarTelegram').min, 1);
-  assert.strictEqual(s.triggers.find(t => t.fn === 'repasoTelegram').hour, 18);
+  assert.strictEqual(s.triggers.find(t => t.fn === 'avisoDiario').hour, 9);
+  assert.deepStrictEqual(s.triggers.filter(t => t.fn === 'repasoTelegram').map(t => t.hour), [14, 20]);
   s.post({ token: 'k', action: 'sync', rows: filas(datosDummy()) });
-  assert.strictEqual(s.triggers.length, 3, 'no duplica');
+  assert.strictEqual(s.triggers.length, 4, 'no duplica');
+  s.ctx.instalarTelegram();
+  assert.strictEqual(s.triggers.length, 4, 'reinstalar tampoco duplica');
 });
 
 test('/start vincula el primer chat, avisa por correo y luego ignora a otros chats', () => {
@@ -134,7 +137,7 @@ test('/start vincula el primer chat, avisa por correo y luego ignora a otros cha
   assert.strictEqual(s.tg.calls.filter(c => c.metodo !== 'getUpdates').length, s.tg.calls.slice(0, n).filter(c => c.metodo !== 'getUpdates').length, 'un extraño no recibe nada');
 });
 
-test('el recordatorio de las 8:00 lista solo los pagos de hoy o vencidos, con total y botones', () => {
+test('el recordatorio de las 9:00 lista solo los pagos de hoy o vencidos, con total y botones', () => {
   const s = listo();
   s.ctx.avisoDiario();
   const m = s.enviados()[0].body;
@@ -264,32 +267,43 @@ test('"No" al final: gracias + lista de lo que queda y recordatorio para mañana
   assert.match(t, /^Gracias\. Te queda pendiente:/);
   assert.match(t, /Internet: S\/ 50\.00/); assert.match(t, /Luz: S\/ 95\.00/);
   assert.match(t, /Total: S\/ 145\.00/);
-  assert.match(t, /Mañana a las 8:00 a\. m\./);
+  assert.match(t, /Mañana a las 9:00 a\. m\./);
   const n = s.enviados().length;
   s.ctx.repasoTelegram();
   assert.strictEqual(s.enviados().length, n, 'si ya respondió, no repite a las 6 p. m.');
 });
 
-test('"No, todavía no": repite a las 6:00 p. m.; si responde de tarde, hasta mañana', () => {
+test('"No, todavía no": repite a las 2:00 p. m. y a las 8:00 p. m.; de noche, hasta mañana a las 9:00', () => {
   const s = listo();
   s.ctx.tgRecordatorio(false);
+  assert.match(s.ultimo().body.text, /^Buenos días\./);
   s.tocar('no');
-  assert.match(s.ultimo().body.text, /Te lo recuerdo de nuevo a las 6:00 p\. m\./);
-  s.clock.hour = 18;
+  assert.match(s.ultimo().body.text, /Te lo recuerdo de nuevo a las 2:00 p\. m\./);
+  s.clock.hour = 14;
   s.ctx.repasoTelegram();
   assert.match(s.ultimo().body.text, /^Buenas tardes\. Recuerda que tienes pendientes/);
   s.tocar('no');
-  assert.match(s.ultimo().body.text, /Mañana a las 8:00 a\. m\. te lo vuelvo a recordar/);
+  assert.match(s.ultimo().body.text, /Te lo recuerdo de nuevo a las 8:00 p\. m\./);
+  s.clock.hour = 20;
+  s.ctx.repasoTelegram();
+  assert.match(s.ultimo().body.text, /^Buenas noches\. Recuerda/);
+  s.tocar('no');
+  assert.match(s.ultimo().body.text, /Mañana a las 9:00 a\. m\. te lo vuelvo a recordar/);
+  const n = s.enviados().length;
+  s.ctx.repasoTelegram();
+  assert.strictEqual(s.enviados().length, n, 'después del último repaso no insiste');
 });
 
-test('sin respuesta en la mañana, también repite a las 6:00 p. m.', () => {
+test('sin respuesta en la mañana, repite a las 2:00 p. m. y a las 8:00 p. m.', () => {
   const s = listo();
   s.ctx.tgRecordatorio(false);
-  s.clock.hour = 18;
+  s.clock.hour = 14;
   s.ctx.repasoTelegram();
   assert.match(s.ultimo().body.text, /^Buenas tardes/);
-  // los botones del mensaje viejo se quitan
-  assert.ok(s.tg.calls.some(c => c.metodo === 'editMessageReplyMarkup' && c.body.message_id === 101));
+  assert.ok(s.tg.calls.some(c => c.metodo === 'editMessageReplyMarkup' && c.body.message_id === 101), 'quita los botones del mensaje viejo');
+  s.clock.hour = 20;
+  s.ctx.repasoTelegram();
+  assert.match(s.ultimo().body.text, /^Buenas noches/);
 });
 
 test('sin pagos pendientes no escribe, y /pagos lo dice', () => {

@@ -218,13 +218,13 @@ test('al conectar una hoja vacía con muchos datos no llena el correo', () => {
   assert.strictEqual(s.mails.length, 0);
 });
 
-test('la primera sincronización instala sola el aviso diario de las 8:00', () => {
+test('la primera sincronización instala sola el aviso diario de las 9:00', () => {
   const s = load({ props: { CLAVE: 'k' } });
   s.post({ token: 'k', action: 'sync', rows: [] });
   s.post({ token: 'k', action: 'sync', rows: [] });
   assert.strictEqual(s.triggers.length, 1);
   assert.strictEqual(s.triggers[0].fn, 'avisoDiario');
-  assert.strictEqual(s.triggers[0].hour, 8);
+  assert.strictEqual(s.triggers[0].hour, 9);
 });
 
 test('el aviso diario manda por correo cuotas y cobros planificados que vencen', () => {
