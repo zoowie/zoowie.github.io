@@ -362,28 +362,33 @@ function tgEstadoApp() {
   try { const st = JSON.parse(e.state); return st && Array.isArray(st.mov) ? st : null; } catch (err) { return null; }
 }
 
-// Pagos pendientes: gastos "Planeado" de Deudas, Servicios o Suscripciones con fecha de hoy o anterior.
-function tgPendientes() {
+// modo 'pago': gastos "Planeado" de Deudas, Servicios o Suscripciones con fecha de hoy o anterior.
+// modo 'cobro': los 3 ingresos "Planeado" más próximos (atrasados primero), sin contar el sueldo.
+function tgPendientes(modo) {
+  const cobro = modo === 'cobro';
   const hoy = tgHoy(), out = [], st = tgEstadoApp();
   if (st) {
     st.mov.forEach(v => {
-      if (v && v.t === 'G' && v.s === 'P' && !v.ab && CATEGORIAS_CUOTA.indexOf(v.c) >= 0 && String(v.d) <= hoy)
-        out.push({ id: String(v.id), desc: String(v.x || v.c), cat: v.c, monto: Number(v.m) || 0, fecha: String(v.d) });
+      const ok = cobro ? v && v.t === 'I' && TG_COBROS_SIN.indexOf(v.c) < 0 : v && v.t === 'G' && !v.ab && CATEGORIAS_CUOTA.indexOf(v.c) >= 0;
+      if (ok && v.s === 'P' && (cobro || String(v.d) <= hoy))
+        out.push({ id: String(v.id), desc: String(v.x || v.c), cat: v.c, monto: Number(v.m) || 0, fecha: String(v.d), ing: cobro });
     });
   } else {
     const mov = SpreadsheetApp.getActive().getSheetByName('Movimientos');
     const ult = mov ? Math.min(mov.getLastRow(), ULTIMA_FILA) : 0;
     if (ult >= 5) mov.getRange(5, 1, ult - 4, 10).getValues().forEach(r => {
-      if (r[0] === '' || r[2] !== 'Gasto' || r[6] !== 'Planeado' || CATEGORIAS_CUOTA.indexOf(r[3]) < 0 || !(r[1] instanceof Date)) return;
+      const ok = cobro ? r[2] === 'Ingreso' && TG_COBROS_SIN.indexOf(r[3]) < 0 : r[2] === 'Gasto' && CATEGORIAS_CUOTA.indexOf(r[3]) >= 0;
+      if (r[0] === '' || !ok || r[6] !== 'Planeado' || !(r[1] instanceof Date)) return;
       const f = Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd');
-      if (f <= hoy) out.push({ id: String(r[0]), desc: String(r[4] || r[3]), cat: r[3], monto: Number(r[5]) || 0, fecha: f });
+      if (cobro || f <= hoy) out.push({ id: String(r[0]), desc: String(r[4] || r[3]), cat: r[3], monto: Number(r[5]) || 0, fecha: f, ing: cobro });
     });
   }
-  return out.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+  out.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+  return cobro ? out.slice(0, TG_COBROS_MAX) : out;
 }
 function tgLinea(p, i) {
   const hoy = tgHoy();
-  return (i + 1) + '. ' + p.desc + ': ' + soles(p.monto) + (p.fecha < hoy ? ' (venció el ' + fechaCorta(p.fecha) + ')' : '');
+  return (i + 1) + '. ' + p.desc + ': ' + soles(p.monto) + (p.fecha < hoy ? (p.ing ? ' (era para el ' : ' (venció el ') + fechaCorta(p.fecha) + ')' : p.ing ? (p.fecha === hoy ? ' (hoy)' : ' (' + fechaCorta(p.fecha) + ')') : '');
 }
 function tgTotal(lista) { return soles(lista.reduce((s, p) => s + p.monto, 0)); }
 
@@ -445,15 +450,24 @@ function tgRecordatorio(repaso) {
   if (!tgToken() || !tgChat()) return false;
   const pend = tgPendientes(), hoy = tgHoy();
   const c = tgConv();
-  if (repaso && !(c.fecha === hoy && (c.paso === 'pregunta' || c.espera))) return false;
+  if (repaso && !(c.fecha === hoy && ((c.paso === 'pregunta' && (c.modo || 'pago') === 'pago') || c.espera))) return false;
   if (!pend.length) return false;
   tgQuitarBotones(c.msg);
   const h = tgHora(), saludo = h < 12 ? 'Buenos días.' : h < 19 ? 'Buenas tardes.' : 'Buenas noches.';
   const texto = saludo + ' Recuerda que tienes pendientes estos pagos:\n\n' + pend.map(tgLinea).join('\n') +
     '\n\nTotal: ' + tgTotal(pend) + '\n\n¿Realizaste algún pago?';
   const msg = tgEnviar(texto, [[{ text: 'Sí', callback_data: 'si' }, { text: 'No, todavía no', callback_data: 'no' }]]);
-  tgGuardarConv({ paso: 'pregunta', fecha: hoy, repaso: !!repaso, msg: msg, sel: [] });
+  tgGuardarConv({ paso: 'pregunta', modo: 'pago', fecha: hoy, repaso: !!repaso, msg: msg, sel: [] });
   return true;
+}
+// /cobros: los 3 cobros planificados más próximos (sin el sueldo) para marcarlos como recibidos.
+function tgCobros() {
+  const pend = tgPendientes('cobro'), c = tgConv(), hoy = tgHoy();
+  if (!pend.length) { tgEnviar('No tienes cobros planificados (aparte del sueldo) ✅'); return; }
+  tgQuitarBotones(c.msg);
+  const msg = tgEnviar('Tus próximos cobros (sin contar el sueldo):\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) + '\n\n¿Ya recibiste alguno?',
+    [[{ text: 'Sí', callback_data: 'si' }, { text: 'No, todavía no', callback_data: 'no' }]]);
+  tgGuardarConv({ paso: 'pregunta', modo: 'cobro', fecha: hoy, msg: msg, sel: [], espera: c.fecha === hoy && !!c.espera });
 }
 function repasoTelegram() { try { tgRecordatorio(true); } catch (err) {} }
 
@@ -464,11 +478,12 @@ function tgBotonesSeleccion(pend, sel) {
   return filas;
 }
 function tgElegir(c) {
-  const pend = tgPendientes();
+  const cobro = c.modo === 'cobro', pend = tgPendientes(c.modo);
   if (!pend.length) return tgFin(c);
-  if (pend.length === 1) return tgPreguntarTipo(c, pend[0]);
+  if (pend.length === 1) return cobro ? tgPagado(c, tgAplicar(pend[0].id)) : tgPreguntarTipo(c, pend[0]);
   c.paso = 'elegir'; c.sel = [];
-  c.msg = tgEnviar('¿Cuáles pagaste? Marca uno o varios y toca "Listo".\nSi marcas más de uno, se registran como pago completo.', tgBotonesSeleccion(pend, []));
+  c.msg = tgEnviar(cobro ? '¿Cuáles recibiste? Marca uno o varios y toca "Listo".'
+    : '¿Cuáles pagaste? Marca uno o varios y toca "Listo".\nSi marcas más de uno, se registran como pago completo.', tgBotonesSeleccion(pend, []));
   tgGuardarConv(c);
 }
 // Mensaje 3: un solo pago, ¿completo o parcial?
@@ -481,15 +496,22 @@ function tgPreguntarTipo(c, p) {
 }
 // Mensaje 4: ¿otro pago? (o cierre si ya no queda nada)
 function tgSiguiente(c) {
-  const pend = tgPendientes();
+  const pend = tgPendientes(c.modo);
   if (!pend.length) return tgFin(c);
   c.paso = 'otro'; c.id = ''; c.sel = [];
-  c.msg = tgEnviar('¿Realizaste otro pago?', [[{ text: 'Sí', callback_data: 'si' }, { text: 'No', callback_data: 'otro_no' }]]);
+  c.msg = tgEnviar(c.modo === 'cobro' ? '¿Recibiste otro cobro?' : '¿Realizaste otro pago?', [[{ text: 'Sí', callback_data: 'si' }, { text: 'No', callback_data: 'otro_no' }]]);
   tgGuardarConv(c);
 }
 // Mensaje 5: cierre.
 function tgFin(c) {
-  const pend = tgPendientes();
+  const pend = tgPendientes(c.modo);
+  if (c.modo === 'cobro') {
+    c.paso = ''; c.id = ''; c.sel = []; c.msg = null; c.modo = 'pago';
+    if (!pend.length) tgEnviar('¡Listo! No te quedan cobros planificados (aparte del sueldo) 🎉');
+    else tgEnviar('Gracias. Tus próximos cobros:\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) + '\n\nEscribe /cobros cuando lo recibas.');
+    tgGuardarConv(c);
+    return;
+  }
   c.paso = ''; c.id = ''; c.sel = []; c.msg = null; c.espera = false;
   if (!pend.length) tgEnviar('¡Gracias! No te queda nada pendiente para hoy 🎉');
   else tgEnviar('Gracias. Te queda pendiente:\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) +
@@ -497,6 +519,10 @@ function tgFin(c) {
   tgGuardarConv(c);
 }
 function tgPagado(c, r) {
+  if (c.modo === 'cobro') {
+    tgEnviar(r ? 'Listo, marqué ' + r.desc + ' como cobrado en tu app ✅' : 'Ese cobro ya estaba registrado o ya no existe en tu app.');
+    return tgSiguiente(c);
+  }
   if (!r) tgEnviar('Ese pago ya estaba registrado o ya no existe en tu app.');
   else if (r.completo) tgEnviar('Listo, marqué ' + r.desc + ' como pagado en tu app ✅');
   else tgEnviar('Registré un abono en ' + r.desc + '. Te quedan ' + soles(r.restante) + ' de este pago ✅');
@@ -506,6 +532,56 @@ function tgMonto(t) {
   const s = String(t).replace(/s\/|soles|sol/gi, '').replace(/\s/g, '');
   const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(s);
   return m ? Number(m[1] + '.' + (m[2] || '0')) : NaN;
+}
+
+/* ---------- Comandos de consulta y registro ---------- */
+const TG_AYUDA = 'Comandos:\n/pagos: pagos de hoy y vencidos\n/cobros: tus 3 próximos cobros (sin el sueldo)\n/semana: pagos y cobros de los próximos 7 días (llega solo cada lunes a las ' + tgHoraTexto(HORA_AVISO) + ')';
+const TG_COMANDOS = [
+  { command: 'pagos', description: 'Pagos de hoy y vencidos' },
+  { command: 'cobros', description: 'Tus 3 próximos cobros (sin el sueldo)' },
+  { command: 'semana', description: 'Pagos y cobros de los próximos 7 días' },
+  { command: 'ayuda', description: 'Ver los comandos' }
+];
+const TG_COBROS_MAX = 3;                  // /cobros muestra los 3 más próximos
+const TG_COBROS_SIN = ['Sueldo'];         // categorías que /cobros no muestra
+const TG_DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+// Todos los movimientos y el saldo inicial: de la copia de la app o, si no existe, de las hojas.
+function tgDatos() {
+  const st = tgEstadoApp();
+  if (st) return { st: st, mov: st.mov.filter(Boolean), s0: Number(st.cfg && st.cfg.s0) || 0 };
+  const ss = SpreadsheetApp.getActive(), mov = ss.getSheetByName('Movimientos'), res = ss.getSheetByName('Resumen');
+  const out = [], ult = mov ? Math.min(mov.getLastRow(), ULTIMA_FILA) : 0;
+  if (ult >= 5) mov.getRange(5, 1, ult - 4, 10).getValues().forEach(r => {
+    if (r[0] === '' || !(r[1] instanceof Date)) return;
+    out.push({ id: String(r[0]), t: r[2] === 'Ingreso' ? 'I' : 'G', c: r[3], x: String(r[4] || r[3]), m: Number(r[5]) || 0, s: r[6] === 'Real' ? 'R' : 'P', d: Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd') });
+  });
+  return { st: null, mov: out, s0: res ? Number(res.getRange('C3').getValue()) || 0 : 0 };
+}
+function tgSumarDias(iso, n) { const f = aFecha(iso); return Utilities.formatDate(new Date(f.getFullYear(), f.getMonth(), f.getDate() + n), TZ, 'yyyy-MM-dd'); }
+
+// Cada lunes a la hora del aviso: el resumen de la semana (lo mismo que /semana).
+function semanaTelegram() { try { if (tgToken() && tgChat()) tgEnviar(tgSemana()); } catch (err) {} }
+
+// /semana: pagos y cobros planificados de hoy a 6 días más, agrupados por día.
+function tgSemana() {
+  const D = tgDatos(), hoy = tgHoy(), fin = tgSumarDias(hoy, 6);
+  const it = D.mov.filter(v => v.s === 'P' && v.d >= hoy && v.d <= fin).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.t === b.t ? 0 : a.t === 'I' ? -1 : 1);
+  const vencidos = D.mov.filter(v => v.s === 'P' && v.t === 'G' && v.d < hoy && CATEGORIAS_CUOTA.indexOf(v.c) >= 0);
+  const L = [];
+  if (!it.length) L.push('No tienes pagos ni cobros planificados en los próximos 7 días ✅');
+  else {
+    L.push('Tus próximos 7 días:');
+    let dia = '';
+    it.forEach(v => {
+      if (v.d !== dia) { dia = v.d; L.push(''); L.push((v.d === hoy ? 'Hoy' : TG_DIAS[aFecha(v.d).getDay()]) + ' ' + fechaCorta(v.d).slice(0, 5)); }
+      L.push((v.t === 'I' ? '  + ' : '  − ') + (v.x || v.c) + ': ' + soles(v.m));
+    });
+    const p = it.filter(v => v.t === 'G').reduce((a, v) => a + v.m, 0), c = it.filter(v => v.t === 'I').reduce((a, v) => a + v.m, 0);
+    L.push(''); L.push('Pagos: ' + soles(p) + ' · Cobros: ' + soles(c));
+  }
+  if (vencidos.length) { L.push(''); L.push('Además tienes ' + vencidos.length + (vencidos.length > 1 ? ' pagos vencidos' : ' pago vencido') + ' (' + soles(vencidos.reduce((a, v) => a + v.m, 0)) + '). Escribe /pagos.'); }
+  return L.join('\n');
 }
 
 // Procesa una actualización de Telegram (mensaje o botón).
@@ -523,10 +599,13 @@ function tgProcesar(u) {
     }
     if (chat !== chatDueno) return;
     const c = tgConv();
-    if (/^\/(pagos|start)\b/.test(texto)) {
+    if (/^\/(pagos|start)\b/i.test(texto)) {
       if (!tgRecordatorio(false)) tgEnviar('No tienes pagos pendientes para hoy ✅');
       return;
     }
+    if (/^\/cobros\b/i.test(texto)) return tgCobros();
+    if (/^\/semana\b/i.test(texto)) return tgEnviar(tgSemana());
+    if (/^\/(ayuda|help)\b/i.test(texto)) return tgEnviar(TG_AYUDA);
     if (c.paso === 'monto') {
       const p = tgPendientes().find(x => x.id === c.id);
       if (!p) { tgEnviar('Ese pago ya no está pendiente.'); return tgSiguiente(c); }
@@ -534,7 +613,7 @@ function tgProcesar(u) {
       if (!(n > 0)) { tgEnviar('No entendí el monto. Escribe solo el número, por ejemplo 120'); return; }
       return tgPagado(c, tgAplicar(p.id, n));
     }
-    tgEnviar('Escribe /pagos para ver tus pagos pendientes.');
+    tgEnviar('No entendí ese mensaje.\n\n' + TG_AYUDA);
     return;
   }
   const q = u.callback_query;
@@ -549,12 +628,17 @@ function tgProcesar(u) {
     if (i >= 0) c.sel.splice(i, 1); else c.sel.push(id);
     tgGuardarConv(c);
     responder();
-    tgApi('editMessageReplyMarkup', { chat_id: chatDueno, message_id: msgId, reply_markup: { inline_keyboard: tgBotonesSeleccion(tgPendientes(), c.sel) } });
+    tgApi('editMessageReplyMarkup', { chat_id: chatDueno, message_id: msgId, reply_markup: { inline_keyboard: tgBotonesSeleccion(tgPendientes(c.modo), c.sel) } });
     return;
   }
   responder();
   tgQuitarBotones(msgId);
   if (d === 'si') return tgElegir(c);
+  if (d === 'no' && c.paso === 'pregunta' && c.modo === 'cobro') {
+    c.paso = ''; c.msg = null; c.modo = 'pago'; tgGuardarConv(c);
+    tgEnviar('Entendido. Escribe /cobros cuando lo recibas.');
+    return;
+  }
   if (d === 'no' && c.paso === 'pregunta') {
     const prox = tgSiguienteRepaso();
     c.paso = ''; c.msg = null; c.espera = !!prox;
@@ -563,15 +647,15 @@ function tgProcesar(u) {
     return;
   }
   if ((d === 'ok' || d === 'todos') && c.paso === 'elegir') {
-    const pend = tgPendientes();
+    const cobro = c.modo === 'cobro', pend = tgPendientes(c.modo);
     const ids = d === 'todos' ? pend.map(p => p.id) : c.sel.filter(id => pend.some(p => p.id === id));
-    if (!ids.length) { tgEnviar('No marcaste ningún pago.'); return tgElegir(c); }
-    if (ids.length === 1) return tgPreguntarTipo(c, pend.find(p => p.id === ids[0]));
+    if (!ids.length) { tgEnviar(cobro ? 'No marcaste ningún cobro.' : 'No marcaste ningún pago.'); return tgElegir(c); }
+    if (ids.length === 1) return cobro ? tgPagado(c, tgAplicar(ids[0])) : tgPreguntarTipo(c, pend.find(p => p.id === ids[0]));
     const hechos = ids.map(id => tgAplicar(id)).filter(Boolean);
-    tgEnviar('Marqué como pagados (pago completo): ' + hechos.map(r => r.desc).join(', ') + ' ✅');
+    tgEnviar((cobro ? 'Marqué como cobrados: ' : 'Marqué como pagados (pago completo): ') + hechos.map(r => r.desc).join(', ') + ' ✅');
     return tgSiguiente(c);
   }
-  if (d === 'comp' && c.paso === 'tipo') return tgPagado(c, tgAplicar(c.id));
+  if (d === 'comp' && c.paso === 'tipo' && c.modo !== 'cobro') return tgPagado(c, tgAplicar(c.id));
   if (d === 'parc' && c.paso === 'tipo') {
     const p = tgPendientes().find(x => x.id === c.id);
     if (!p) return tgSiguiente(c);
@@ -602,9 +686,11 @@ function revisarTelegram() {
 
 function instalarTelegram() {
   tgApi('deleteWebhook', {});
-  ScriptApp.getProjectTriggers().filter(t => ['revisarTelegram', 'repasoTelegram'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t => ['revisarTelegram', 'repasoTelegram', 'semanaTelegram'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('revisarTelegram').timeBased().everyMinutes(1).create();
+  ScriptApp.newTrigger('semanaTelegram').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(HORA_AVISO).inTimezone(TZ).create();
   HORAS_REPASO.forEach(h => ScriptApp.newTrigger('repasoTelegram').timeBased().everyDays(1).atHour(h).inTimezone(TZ).create());
   instalarAvisoDiario(); // vuelve a crear el aviso diario con la hora actual de HORA_AVISO
+  tgApi('setMyCommands', { commands: TG_COMANDOS }); // menú de comandos en Telegram
   PropertiesService.getScriptProperties().setProperty('TG_INSTALADO', '1');
 }

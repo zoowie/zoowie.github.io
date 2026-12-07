@@ -77,6 +77,8 @@ El script puede escribirte por Telegram los pagos que vencen hoy (o ya vencieron
 3. Ejecuta `instalarTelegram` una vez (o abre la app: se instala sola en la siguiente sincronización).
 4. Escríbele `/start` a tu bot. Ese chat queda vinculado (te llega un correo) y el bot no responde a nadie más. `/pagos` muestra lo pendiente cuando quieras.
 
+Comandos: `/pagos` (pagos de hoy y vencidos), `/cobros` (tus 3 cobros planificados más próximos, sin el sueldo, para marcarlos como recibidos), `/semana` (pagos y cobros de los próximos 7 días; además llega solo cada lunes a las 9:00) y `/ayuda`. `instalarTelegram` también publica este menú en Telegram.
+
 El recordatorio llega a las 9:00 (Lima). Si respondes "No, todavía no" o no respondes, se repite a las 14:00 y a las 20:00 (cambia `HORA_AVISO` y `HORAS_REPASO` y ejecuta `instalarTelegram`). Google lo envía en algún momento dentro de esa hora. El bot revisa tus respuestas cada minuto, así que puede tardar hasta un minuto en contestar.
 
 ## Actualizar la app
