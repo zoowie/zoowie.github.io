@@ -668,8 +668,14 @@ test('botón calendario: saldo a la fecha elegida y mes desde el día 01', async
   assert.match(txt, /S\/ 2,000\.00 − S\/ 400\.00 = S\/ 1,600\.00/);
   await page.fill('#cald', '2026-11-30');
   assert.match(await page.textContent('#calr'), /Del 01\/11\/2026 al 30\/11\/2026/);
-  await page.click('.sh .pri[data-a="calx"]');
+  await page.fill('#cald', '2026-12-31');
+  await page.click('.sh .pri[data-a="calok"]');
   assert.strictEqual(await page.locator('#cald').count(), 0);
+  let hero = await page.textContent('.hero');
+  assert.match(hero, /Saldo al 31\/12\/2026/); assert.match(hero, /S\/ 3,100\.00/, 'Inicio muestra el saldo de la fecha elegida');
+  await page.click('.hero [data-a="vdx"]');
+  hero = await page.textContent('.hero');
+  assert.match(hero, /Saldo real hoy/); assert.match(hero, /S\/ 1,400\.00/);
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });

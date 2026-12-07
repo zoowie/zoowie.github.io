@@ -245,6 +245,7 @@ h2{font-size:17px;font-weight:600;color:var(--tx);margin:28px 0 12px}
 .acts .lnk{padding:6px 2px}
 @media (max-width:400px){.acts{gap:6px 4px}.acts .pill,.acts .lnk{font-size:12px}.acts .pill{padding:6px 9px}}
 /* Saldo a una fecha */
+.vdb{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12)!important;color:var(--bandtx)!important}.vdb .ic{width:16px;height:16px}
 .cal{display:grid;gap:10px;margin-top:12px}
 .cal .row{padding:10px 12px;border-radius:12px;background:var(--raised)}
 .cal .row b{font-size:16px}
@@ -511,7 +512,7 @@ function home(){
   const dim=new Date(+cm.slice(0,4),+cm.slice(5),0).getDate(),left=dim-new Date().getDate()+1;
   const pi=MP.ing-M.ing,pg=MP.gas-M.gas,pend=x=>x>.005?`<span class="mut" style="display:block;font-size:10.5px;margin-top:2px">+${money(x)} pendiente</span>`:'';
   const up=st.mov.filter(v=>v.t==='G'&&CUOTAS.includes(v.c)&&v.s==='P'&&v.d.slice(0,7)<=cm).sort((a,b)=>a.d<b.d?-1:1).slice(0,10);
-  return head()+(st.mov.length?'':onb())+`<div class="card hero"><small>Saldo real hoy</small><div class="big">${money(sr)}</div><small>Proyectado a fin de ${ml(ym)}, si se cumple lo planeado: <b>${money(cierre(ym))}</b></small></div>
+  return head()+(st.mov.length?'':onb())+`${ui.vd?`<div class="card hero"><small>Saldo al ${fd(ui.vd)} · con lo planeado hasta ese día</small><div class="big">${money(saldoAl(ui.vd).proy)}</div><small>Saldo real hoy: <b>${money(sr)}</b></small><div style="display:flex;gap:8px;margin-top:10px;position:relative;z-index:1"><button class="pill vdb" data-a="cal">${I('cal')}Cambiar fecha</button><button class="pill vdb" data-a="vdx">Volver a hoy</button></div></div>`:`<div class="card hero"><small>Saldo real hoy</small><div class="big">${money(sr)}</div><small>Proyectado a fin de ${ml(ym)}, si se cumple lo planeado: <b>${money(cierre(ym))}</b></small></div>`}
   ${libreCard()}
   ${nav(ym)}
   <div class="grid3"><div class="tile"><span class="mut">Ingresos</span><b class="pos">${money(M.ing)}</b>${pend(pi)}</div><div class="tile"><span class="mut">Gastos</span><b class="neg">${money(M.gas)}</b>${pend(pg)}</div><div class="tile"><span class="mut">Neto real</span><b class="${n<0?'neg':'pos'}">${money(n)}</b></div></div>
@@ -659,7 +660,7 @@ function calRes(d){const S=saldoAl(d),n=S.ing-S.gas; // asume que todo lo planea
 function calSheet(){return `<div class="ov" data-a="calx"></div><div class="sh"><h3>Saldo a una fecha</h3>
   <span class="lb">Elige el día</span><input id="cald" type="date" value="${esc(ui.cal)}">
   <div id="calr">${calRes(ui.cal)}</div>
-  <button class="pri" data-a="calx">Listo</button></div>`}
+  <button class="pri" data-a="calok">Ver este saldo en Inicio</button></div>`}
 function sheet(){
   if(ui.cal&&!ui.av)return calSheet();
   if(ui.pp&&!ui.av)return ppSheet();
@@ -726,7 +727,9 @@ function openSheet(t){ui.av=false;ui.sheet=true;ui.f={t:t==='I'?'I':'G',m:'',c:t
 function act(a,v){const v0=v;
   if(a!=='del'&&a!=='reset'&&a!=='dels'&&a!=='cdel'&&a!=='gdel'&&a!=='cdl'&&a!=='mdel'&&a!=='ddel'&&a!=='abdel')ui.arm=null;
   if(a==='tab'){if(ui.tab!==v)ui.top=true;ui.tab=v}
-  else if(a==='cal')ui.cal=todayS();
+  else if(a==='cal')ui.cal=ui.vd||todayS();
+  else if(a==='calok'){ui.vd=ui.cal===todayS()?null:ui.cal;if(ui.vd)ui.mes=ui.vd.slice(0,7);else ui.mes=todayS().slice(0,7);ui.cal=null;if(ui.tab!=='home')ui.top=true;ui.tab='home'}
+  else if(a==='vdx'){ui.vd=null;ui.mes=todayS().slice(0,7)}
   else if(a==='calx')ui.cal=null;
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
   else if(a==='filt')ui.filt=v;
