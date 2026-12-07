@@ -245,6 +245,7 @@ h2{font-size:17px;font-weight:600;color:var(--tx);margin:28px 0 12px}
 .acts .lnk{padding:6px 2px}
 @media (max-width:400px){.acts{gap:6px 4px}.acts .pill,.acts .lnk{font-size:12px}.acts .pill{padding:6px 9px}}
 /* Saldo a una fecha */
+.scn{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -16px;padding:8px 16px;background:#e8661f;color:#fff;font-size:12.5px}.scn .ic{width:15px;height:15px;margin-right:6px}.scn .pill{flex:none;white-space:nowrap;background:rgba(255,255,255,.2);color:#fff;padding:5px 10px;font-size:12px}
 .vdb{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12)!important;color:var(--bandtx)!important}.vdb .ic{width:16px;height:16px}
 .cal{display:grid;gap:10px;margin-top:12px}
 .cal .row{padding:10px 12px;border-radius:12px;background:var(--raised)}
@@ -488,7 +489,7 @@ const ui={tab:'home',mes:todayS().slice(0,7),filt:'all',sheet:false,arm:null,f:n
 ui.av=avisos().length>0;
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
-function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;flex-direction:column;gap:8px"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell" data-a="cal" aria-label="Ver saldo a una fecha">${I('cal')}</button></div></div>`+gsBar()}
+function head(){const n=avisos().length;const d=new Date();return (ui.vd?`<div class="scn" role="status"><span>${I('cal')}Escenario al <b>${fd(ui.vd)}</b>: lo planeado hasta ese día se ve como pagado. Tus datos no cambian.</span><button class="pill" data-a="vdx">Volver a hoy</button></div>`:'')+`<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;flex-direction:column;gap:8px"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell" data-a="cal" aria-label="Ver saldo a una fecha">${I('cal')}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1" aria-label="Mes anterior">${I('left')}</button><span>${ml(ym)}</span><button data-a="mes" data-v="1" aria-label="Mes siguiente">${I('right')}</button></div>`}
 
 // Libre para gastar: se calcula solo con el saldo real de hoy. Los pagos e ingresos planificados
@@ -513,7 +514,7 @@ function home(){
   const pi=MP.ing-M.ing,pg=MP.gas-M.gas,pend=x=>x>.005?`<span class="mut" style="display:block;font-size:10.5px;margin-top:2px">+${money(x)} pendiente</span>`:'';
   const up=st.mov.filter(v=>v.t==='G'&&CUOTAS.includes(v.c)&&v.s==='P'&&v.d.slice(0,7)<=cm).sort((a,b)=>a.d<b.d?-1:1).slice(0,10);
   return head()+(st.mov.length?'':onb())+`${ui.vd?`<div class="card hero"><small>Saldo al ${fd(ui.vd)} · con lo planeado hasta ese día</small><div class="big">${money(saldoAl(ui.vd).proy)}</div><small>Saldo real hoy: <b>${money(sr)}</b></small><div style="display:flex;gap:8px;margin-top:10px;position:relative;z-index:1"><button class="pill vdb" data-a="cal">${I('cal')}Cambiar fecha</button><button class="pill vdb" data-a="vdx">Volver a hoy</button></div></div>`:`<div class="card hero"><small>Saldo real hoy</small><div class="big">${money(sr)}</div><small>Proyectado a fin de ${ml(ym)}, si se cumple lo planeado: <b>${money(cierre(ym))}</b></small></div>`}
-  ${libreCard()}
+  ${ui.vd?'':libreCard()}
   ${nav(ym)}
   <div class="grid3"><div class="tile"><span class="mut">Ingresos</span><b class="pos">${money(M.ing)}</b>${pend(pi)}</div><div class="tile"><span class="mut">Gastos</span><b class="neg">${money(M.gas)}</b>${pend(pg)}</div><div class="tile"><span class="mut">Neto real</span><b class="${n<0?'neg':'pos'}">${money(n)}</b></div></div>
   <div class="mut" style="margin:6px 2px 0;font-size:11px">Montos ya ocurridos (Real). Lo pendiente se suma cuando lo marcas como pagado o cobrado.</div>
@@ -537,7 +538,7 @@ function movs(){
   const l=st.mov.filter(v=>(ui.filt==='all'||v.s===ui.filt)&&(ui.allm||v.d.slice(0,7)===ui.mes)).sort((a,b)=>{const ma=a.d.slice(0,7),mb=b.d.slice(0,7);if(ma!==mb)return ma<mb?1:-1;return a.d<b.d?-1:a.d>b.d?1:a.id-b.id}); // meses del más reciente al más antiguo; dentro del mes, del día 1 al último (mismo día: en el orden en que los registraste)
   let h=head()+(ui.allm?'':nav(ui.mes))+'<div class="chips one">'+[['all','Todos'],['P','Planeados'],['R','Reales']].map(([k,t])=>`<button class="chip ${ui.filt===k?'on':''}" data-a="filt" data-v="${k}">${t}</button>`).join('')+`<button class="chip ${ui.allm?'on':''}" data-a="allm">Todos los meses</button></div>`,last='';
   l.forEach(v=>{const ym=v.d.slice(0,7);if(ym!==last){if(last)h+='</div>';h+=`<h2>${cap(ml(ym))}</h2><div class="card">`;last=ym}
-    h+=`<div class="item due"><span class="dt"><b>${+v.d.slice(8)}</b>${MES[+v.d.slice(5,7)-1]}</span><div class="dueb"><div class="row"><div>${esc(v.x)}<div class="mut">${esc(v.c)}${v.a&&gname(v.a)?' → '+esc(gname(v.a)):''} · ${fd(v.d)}${v.u?' · US$ '+v.u.toFixed(2)+' (TC '+v.r+')':''}</div></div><b class="${v.t==='I'?'pos':'neg'}">${v.t==='I'?'+':'-'}${money(v.m)}</b></div><div class="acts"><button class="pill ${v.s==='R'?'r':''}" data-a="tog" data-v="${v.id}">${v.s==='R'?'Real':'Planeado · Marcar real'}</button><button class="pill" data-a="medit" data-v="${v.id}">Editar</button><button class="lnk" data-a="del" data-v="${v.id}">${ui.arm===v.id?'¿Seguro? Toca otra vez':(v.ab?'Eliminar abono':'Eliminar')}</button>${v.g&&cnt(v.g)>1?` <button class="lnk" data-a="dels" data-v="${v.g}">${ui.arm==='s'+v.g?'¿Seguro? Toca otra vez':'Eliminar serie ('+cnt(v.g)+')'}</button>`:''}</div></div></div>`});
+    h+=`<div class="item due"><span class="dt"><b>${+v.d.slice(8)}</b>${MES[+v.d.slice(5,7)-1]}</span><div class="dueb"><div class="row"><div>${esc(v.x)}<div class="mut">${esc(v.c)}${v.a&&gname(v.a)?' → '+esc(gname(v.a)):''} · ${fd(v.d)}${v.u?' · US$ '+v.u.toFixed(2)+' (TC '+v.r+')':''}</div></div><b class="${v.t==='I'?'pos':'neg'}">${v.t==='I'?'+':'-'}${money(v.m)}</b></div><div class="acts"><button class="pill ${v.s==='R'?'r':''}" data-a="tog" data-v="${v.id}">${v.sim?(v.t==='I'?'Cobrado':'Pagado')+' · escenario':v.s==='R'?'Real':'Planeado · Marcar real'}</button><button class="pill" data-a="medit" data-v="${v.id}">Editar</button><button class="lnk" data-a="del" data-v="${v.id}">${ui.arm===v.id?'¿Seguro? Toca otra vez':(v.ab?'Eliminar abono':'Eliminar')}</button>${v.g&&cnt(v.g)>1?` <button class="lnk" data-a="dels" data-v="${v.g}">${ui.arm==='s'+v.g?'¿Seguro? Toca otra vez':'Eliminar serie ('+cnt(v.g)+')'}</button>`:''}</div></div></div>`});
   if(last)h+='</div>';
   if(!l.length)h+='<div class="card"><span class="mut">'+(st.mov.length?'No hay movimientos con este filtro.':'Aún no hay movimientos. Usa el botón + para agregar ingresos, gastos o cuotas.')+'</span></div>';
   return h+`<button class="lnk" data-a="reset">${ui.arm==='reset'?'¿Seguro? Toca otra vez para borrar todo':'Borrar todos mis datos'}</button><div class="mut">Tus datos se guardan solo en este dispositivo${gs.on?' y se copian a tu hoja de Google':''}.</div>`;
@@ -703,8 +704,12 @@ function sheet(){
   <div id="err"></div><button class="pri" data-a="save">Guardar</button></div>`;
 }
 
+// Escenario del calendario: lo planeado hasta la fecha elegida se muestra como ya pagado/cobrado,
+// solo en pantalla. Tus datos reales (y tu hoja) no cambian.
+const simId=id=>{if(!ui.vd)return false;const v=st.mov.find(x=>String(x.id)===String(id));return !!(v&&v.s==='P'&&v.d<=ui.vd)};
 function render(){
-  const body={home,plan,mov:movs,debt:debts,mant,sav:ahorros}[ui.tab]();
+  const real=st.mov;if(ui.vd)st.mov=real.map(v=>v.s==='P'&&v.d<=ui.vd?{...v,s:'R',sim:true}:v);
+  let body;try{body={home,plan,mov:movs,debt:debts,mant,sav:ahorros}[ui.tab]()}finally{st.mov=real}
   const T=[['home',I('home'),'Inicio'],['mov',I('rec'),'Movim.'],['debt',I('card'),'Deudas'],null,['sav',I('pig'),'Ahorros'],['plan',I('chart'),'Plan'],['mant',I('set'),'Ajustes']];
   const o=$('.sh'),sc=o?o.scrollTop:0;
   $('#app').innerHTML=body+'<div class="tabs"><div>'+T.map(t=>t?`<button class="${ui.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`:'<button class="plus" data-a="open" data-v="G" aria-label="Agregar movimiento">'+I('plus')+'</button>').join('')+'</div></div>'+sheet()+askHtml();
@@ -726,6 +731,7 @@ function tipGasto(){const L=libre(),o=document.getElementById('tip');if(o)o.remo
 function openSheet(t){ui.av=false;ui.sheet=true;ui.f={t:t==='I'?'I':'G',m:'',c:t==='I'?(CATS.I[0]||'Otros ingresos'):t==='A'?'Ahorro':'Otros',x:'',d:todayS(),s:'R',r:'1',n:'6',c0:'1',ct:'12',a:'',cur:'PEN',dm:'C'}}
 function act(a,v){const v0=v;
   if(a!=='del'&&a!=='reset'&&a!=='dels'&&a!=='cdel'&&a!=='gdel'&&a!=='cdl'&&a!=='mdel'&&a!=='ddel'&&a!=='abdel')ui.arm=null;
+  if((a==='tog'||a==='askyes'||a==='ppo'||a==='medit'||a==='del')&&simId(v)){render();return} // en el escenario no se cambia nada real
   if(a==='tab'){if(ui.tab!==v)ui.top=true;ui.tab=v}
   else if(a==='cal')ui.cal=ui.vd||todayS();
   else if(a==='calok'){ui.vd=ui.cal===todayS()?null:ui.cal;if(ui.vd)ui.mes=ui.vd.slice(0,7);else ui.mes=todayS().slice(0,7);ui.cal=null;if(ui.tab!=='home')ui.top=true;ui.tab='home'}

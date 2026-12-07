@@ -694,3 +694,30 @@ test('al cambiar de sección siempre empieza desde arriba', async () => {
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
+
+test('escenario del calendario: lo planeado hasta esa fecha se ve pagado sin cambiar tus datos', async () => {
+  const { ctx, page, errors } = await open({ clock: true });
+  await page.clock.setFixedTime(new Date('2026-12-07T10:00:00'));
+  await page.reload(); await dismissAvisos(page);
+  await page.evaluate(() => { st.cfg.s0 = 1000; st.cfg.ok = true;
+    st.mov.push({ id: 11, g: 11, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 1/2', d: '2026-12-10', m: 100, s: 'P' },
+      { id: 12, g: 11, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 2/2', d: '2027-01-10', m: 100, s: 'P' },
+      { id: 13, t: 'I', c: 'Sueldo', x: 'Sueldo dic', d: '2026-12-15', m: 2000, s: 'P' }); save(); render(); });
+  await page.click('[data-a="cal"]'); await page.fill('#cald', '2026-12-31'); await page.click('.sh .pri[data-a="calok"]');
+  assert.match(await page.textContent('.scn'), /Escenario al 31\/12\/2026/);
+  assert.match(await page.textContent('.hero'), /S\/ 2,900\.00/);
+  await page.click('.tabs button[data-v="debt"]');
+  const deb = await page.textContent('#app');
+  assert.match(deb, /Celular/, 'la deuda se mantiene');
+  assert.match(deb, /Pagado S\/ 100\.00/, 'la cuota de diciembre se ve pagada');
+  await page.click('.tabs button[data-v="mov"]');
+  const it = page.locator('.item', { hasText: 'Sueldo dic' });
+  assert.strictEqual((await it.locator('[data-a="tog"]').textContent()).trim(), 'Cobrado · escenario');
+  await it.locator('[data-a="tog"]').click();
+  assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.s)), ['P', 'P', 'P'], 'tus datos siguen como planeados');
+  await page.click('.scn [data-a="vdx"]');
+  assert.strictEqual(await page.locator('.scn').count(), 0);
+  assert.strictEqual((await page.locator('.item', { hasText: 'Sueldo dic' }).locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
