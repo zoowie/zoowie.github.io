@@ -100,7 +100,7 @@ test('con una hoja vacía crea Movimientos y Resumen y escribe los datos', () =>
 test('una sincronización vacía limpia las filas anteriores', () => {
   const { post, book } = load({ props: { CLAVE: 'k' } });
   post({ token: 'k', action: 'sync', rows: ROWS, s0: 0, cats: [], lims: [] });
-  post({ token: 'k', action: 'sync', rows: [], s0: 0, cats: [], lims: [] });
+  post({ token: 'k', action: 'sync', rows: [], s0: 0, cats: [], lims: [], borrar: true });
   const mov = book.get('Movimientos');
   assert.strictEqual(mov.get(5, 1), undefined);
   assert.strictEqual(mov.get(4, 1), 'ID');
@@ -160,7 +160,8 @@ test('relaja las listas desplegables estrictas para que entren los ingresos', ()
 
 test('guarda una copia completa y la devuelve con load (otro navegador)', () => {
   const { post, book } = load({ props: { CLAVE: 'k' } });
-  assert.deepStrictEqual(post({ token: 'k', action: 'load' }), { ok: true, ts: 0, state: '' });
+  const r0 = post({ token: 'k', action: 'load' });
+  assert.strictEqual(r0.ts, 0); assert.strictEqual(r0.state, ''); assert.deepStrictEqual(r0.rows, []);
   const big = JSON.stringify({ mov: Array.from({ length: 1500 }, (_, i) => ({ id: i, x: "Descripción larga del movimiento " + i })) });
   assert.ok(big.length > 40000 * 1.5, 'prueba con más de un trozo');
   post({ token: 'k', action: 'sync', rows: [], state: big, ts: 1234 });
@@ -243,4 +244,27 @@ test('el aviso diario manda por correo cuotas y cobros planificados que vencen',
   assert.match(m.body, /Cobras mañana · Sueldo · S\/ 3000\.00/);
   assert.doesNotMatch(m.body, /Cine/);
   assert.strictEqual(s.fetches.length, 0, 'sin NTFY_TEMA no usa ntfy');
+});
+
+test('nunca vacía una hoja con datos, salvo borrado a propósito', () => {
+  const s = load({ props: { CLAVE: 'k' } });
+  const r1 = ['1', '2026-12-01', 'Ingreso', 'Sueldo', 'Sueldo', 3000, 'Real', '', '', ''];
+  s.post({ token: 'k', action: 'sync', rows: [r1] });
+  assert.strictEqual(s.post({ token: 'k', action: 'sync', rows: [] }).error, 'vacio');
+  assert.strictEqual(s.book.get('Movimientos').get(5, 1), '1');
+  assert.deepStrictEqual(s.post({ token: 'k', action: 'sync', rows: [], borrar: true }), { ok: true });
+  assert.strictEqual(s.book.get('Movimientos').get(5, 1), undefined);
+});
+
+test('sin copia completa, load devuelve las filas para reconstruir (hoja restaurada)', () => {
+  const s = load({ props: { CLAVE: 'k' }, sheets: ['Movimientos', 'Resumen'] });
+  const mov = s.book.get('Movimientos'), res = s.book.get('Resumen');
+  mov.getRange(5, 1, 1, 10).setValues([['77', vm.runInContext('new Date(2026, 11, 3)', s.ctx), 'Gasto', 'Deudas', 'Celular cuota 1/12', 80, 'Planeado', '', '', 'Celular']]);
+  res.getRange('C3').setValue(628.82); res.getRange('B32').setValue('Ahorro'); res.getRange('F32').setValue(200);
+  const r = s.post({ token: 'k', action: 'load' });
+  assert.strictEqual(r.state, '');
+  assert.deepStrictEqual(r.rows[0], ['77', '2026-12-03', 'Gasto', 'Deudas', 'Celular cuota 1/12', 80, 'Planeado', '', '', 'Celular']);
+  assert.strictEqual(r.s0, 628.82);
+  assert.strictEqual(r.cats[0], 'Ahorro');
+  assert.strictEqual(r.lims[0], 200);
 });

@@ -163,6 +163,7 @@ function gsMsg(){
     if(c==='big')return 'Hay más de 990 movimientos; la hoja se queda corta.';
     if(c==='net')return 'Sin conexión o la URL no responde. Se reintenta al volver la conexión.';
     if(c==='nontfy')return 'Error del script ('+c+').';
+    if(c==='vacio')return 'Tu hoja tiene datos y aquí no hay ninguno: no se borró nada. Toca Reintentar para cargarlos.';
     return 'No se pudo sincronizar ('+c+'). Se reintenta en el próximo cambio.'}
   return 'Pendiente';
 }
@@ -181,6 +182,18 @@ async function gsPost(payload){
   if(!j||!j.ok)throw {code:(j&&j.error)||'error'};
   return j;
 }
+const gsHasData=()=>st.mov.length>0||st.goals.length>0;
+// Reconstruye tus datos desde las filas de la hoja (cuando la hoja no tiene la copia completa, por ejemplo tras restaurar una versión).
+function gsFromRows(r){const b=blank(),G={};
+  const mov=r.rows.filter(x=>x&&x[0]!==''&&/^\d{4}-\d{2}-\d{2}$/.test(String(x[1]))).map(x=>{const n=String(x[9]||''),t=x[2]==='Ingreso'?'I':'G',v={id:+x[0]||Date.now()+Math.random(),t,c:String(x[3]||(t==='I'?'Otros ingresos':'Otros')),x:String(x[4]||x[3]||''),d:String(x[1]),m:+x[5]||0,s:x[6]==='Real'?'R':'P',n:n||String(x[4]||'')};
+    if(x[7]!==''&&x[7]!=null&&+x[7]>0){v.u=+x[7];v.r=+x[8]||b.cfg.fx.r}
+    if(n){(G[n]=G[n]||[]).push(v)}return v});
+  Object.values(G).forEach(a=>{if(a.length>1||a[0].c==='Deudas'){const g=Math.min(...a.map(v=>v.id));a.forEach(v=>v.g=g)}});
+  const cats=b.cats;(r.cats||[]).forEach((c,i)=>{c=String(c||'').trim();if(c&&!cats.G.some(x=>x.n===c)&&!cats.I.includes(c))cats.G.splice(cats.G.length-1,0,{n:c,g:'D'})});
+  mov.forEach(v=>{if(v.t==='I'&&!cats.I.includes(v.c))cats.I.splice(cats.I.length-1,0,v.c);if(v.t==='G'&&!cats.G.some(x=>x.n===v.c))cats.G.splice(cats.G.length-1,0,{n:v.c,g:'D'})});
+  const lim={};(r.cats||[]).forEach((c,i)=>{const l=+((r.lims||[])[i]);if(c&&l>0)lim[c]=l});
+  st=norm({cfg:{...b.cfg,s0:+r.s0||0,ok:true,lim},cats,goals:[],mov});st.ts=Date.now();
+  try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}sync();gsPend(true)}
 function gsRows(){return st.mov.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id-b.id).map(v=>[
   String(v.id),v.d,v.t==='I'?'Ingreso':'Gasto',v.c,String(v.x||''),v.m,v.s==='R'?'Real':'Planeado',
   v.u!==undefined?v.u:'',v.u!==undefined?v.r:'',String(v.n||'')])}
@@ -199,20 +212,24 @@ async function gsRun(){
     let rts=-1;
     if(!gs.legacy){
       try{const r=await gsPost({action:'load'});rts=+r.ts||0;
-        if(r.state&&rts>st.ts){gsApply(r.state,rts);pulled=true}}
+        if(r.state&&rts>st.ts){gsApply(r.state,rts);pulled=true}
+        else if(!r.state&&Array.isArray(r.rows)&&r.rows.length&&!gsHasData()){gsFromRows(r);rts=0;gs.rebuilt=true}}
       catch(e){if(e&&e.code==='accion')gs.legacy=true;else throw e}
     }
+    // Protección: un navegador sin datos nunca envía una lista vacía (borraría tu hoja), salvo que tú borres todo a propósito.
+    if(!pulled&&!gsHasData()&&!st.reset){gs.status='ok';gs.at=Date.now();gs.err='';gsPend(false);gs.busy=false;gsLoaderOff();gsPaint();return}
     if(!pulled&&(gs.legacy||st.ts>rts||gsHasPend())){
       const rows=gsRows();
       if(rows.length>990)throw {code:'big'};
       const g=st.cats.G.map(c=>c.n).slice(0,12),first=st.mov.map(v=>v.d).sort()[0]||'';
-      await gsPost({action:'sync',rows,s0:st.cfg.s0,first,cats:g,lims:g.map(k=>LIM[k]||''),state:JSON.stringify(st),ts:st.ts});
+      await gsPost({action:'sync',rows,s0:st.cfg.s0,first,cats:g,lims:g.map(k=>LIM[k]||''),state:JSON.stringify(st),ts:st.ts,borrar:!!st.reset});
+      if(st.reset){delete st.reset;try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
     }
     gs.status='ok';gs.at=Date.now();gs.err='';if(!gs.dirty)gsPend(false);
     try{localStorage.setItem('cf_gs_at',String(gs.tried))}catch(e){}
   }catch(e){gs.status='err';gs.err=(e&&e.code)||'error'}
   gs.busy=false;gsLoaderOff();
-  if(pulled&&typeof render==='function')render();else gsPaint();
+  if((pulled||gs.rebuilt)&&typeof render==='function'){gs.rebuilt=false;render()}else gsPaint();
   if(gs.dirty){gs.dirty=false;gsKick()}
 }
 // Carga desde la hoja con indicador: solo aparece si tarda más de 2 segundos.
@@ -623,7 +640,7 @@ function act(a,v){const v0=v;
   else if(a==='tog'){const m=st.mov.find(x=>x.id==v);if(m){m.s=m.s==='R'?'P':'R';if(m.s==='R'&&m.u!==undefined){m.r=st.cfg.fx.r;m.m=Math.round(m.u*m.r*100)/100}save()}}
   else if(a==='del'){if(ui.arm==+v){removeMov(+v);ui.arm=null;save()}else ui.arm=+v}
   else if(a==='abdel'){if(ui.arm==='ab'+v0){removeMov(+v0);ui.arm=null;save()}else ui.arm='ab'+v0}
-  else if(a==='reset'){if(ui.arm==='reset'){st=blank();sync();ui.arm=null;save()}else ui.arm='reset'}
+  else if(a==='reset'){if(ui.arm==='reset'){st=blank();st.reset=true;sync();ui.arm=null;save()}else ui.arm='reset'}
   else if(a==='save'){const e=build();if(e){render();$('#err').textContent=e;return}ui.mes=(ui.f.d||todayS()).slice(0,7);const wasG=ui.f.t==='G';ui.sheet=false;save();if(wasG)tipGasto()}
   render();
 }

@@ -522,3 +522,51 @@ test('al registrar un gasto muestra el consejo de gasto diario', async () => {
   await addMovement(page, { tipo: 'I', monto: '20', desc: 'Venta' });
   await ctx.close();
 });
+
+test('con el script anterior, un navegador vacío no borra la hoja aunque cambies ajustes', async () => {
+  const { ctx, page, posts } = await open({ reply: b => b.action === 'load' ? { ok: false, error: 'accion' } : { ok: true } });
+  await connect(page);
+  await page.click('.tabs button[data-v="mant"]');
+  await page.click('[data-a="set"]'); await page.fill('#cs0', '50'); await page.click('[data-a="savecfg"]');
+  await new Promise(r => setTimeout(r, 1000));
+  assert.strictEqual(posts.filter(p => p.action === 'sync').length, 0, 'no envía una lista vacía');
+  await ctx.close();
+});
+
+test('"Borrar todos mis datos" sí vacía la hoja a propósito', async () => {
+  const sh = sheetStore();
+  const { ctx, page, posts } = await open({ reply: sh.reply });
+  await connect(page);
+  await addMovement(page, { monto: '5', desc: 'x' });
+  await new Promise(r => setTimeout(r, 900));
+  await page.click('.tabs button[data-v="mov"]');
+  await page.click('[data-a="reset"]'); await page.click('[data-a="reset"]');
+  await new Promise(r => setTimeout(r, 900));
+  const last = posts.filter(p => p.action === 'sync').pop();
+  assert.strictEqual(last.rows.length, 0);
+  assert.strictEqual(last.borrar, true);
+  await ctx.close();
+});
+
+test('recupera tus datos desde las filas de una hoja restaurada', async () => {
+  const sent = [];
+  const reply = b => {
+    if (b.action === 'load') return { ok: true, ts: 0, state: '', s0: 628.82, cats: ['Ahorro', 'Deudas'], lims: [200, ''], rows: [
+      ['1001', '2026-12-01', 'Ingreso', 'Sueldo', 'Sueldo dic', 3000, 'Real', '', '', ''],
+      ['1002', '2026-12-20', 'Gasto', 'Deudas', 'Celular · cuota 1/2', 80, 'Planeado', '', '', 'Celular'],
+      ['1003', '2027-01-20', 'Gasto', 'Deudas', 'Celular · cuota 2/2', 80, 'Planeado', '', '', 'Celular'],
+      ['1004', '2026-12-05', 'Gasto', 'Alimentación', 'Helados', 8, 'Real', '', '', 'Helados']] };
+    if (b.action === 'sync') { sent.push(b); return { ok: true }; }
+    return { ok: false, error: 'accion' };
+  };
+  const { ctx, page } = await open({ reply });
+  await connect(page);
+  await page.click('.tabs button[data-v="home"]');
+  assert.match(await page.textContent('.hero .big'), /S\/\s*3,620\.82/);
+  await page.click('.tabs button[data-v="debt"]');
+  assert.match(await page.textContent('#app'), /Celular/);
+  assert.match(await page.textContent('#app'), /2 cuotas/);
+  await new Promise(r => setTimeout(r, 900));
+  assert.ok(sent.length && sent[sent.length - 1].rows.length === 4 && sent[sent.length - 1].state, 'vuelve a guardar la copia completa');
+  await ctx.close();
+});
