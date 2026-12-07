@@ -362,32 +362,33 @@ function tgEstadoApp() {
   try { const st = JSON.parse(e.state); return st && Array.isArray(st.mov) ? st : null; } catch (err) { return null; }
 }
 
-// Pendientes con fecha de hoy o anterior. modo 'pago': gastos "Planeado" de Deudas, Servicios o Suscripciones.
-// modo 'cobro': ingresos "Planeado" (sueldo, gratificación, clases...).
+// modo 'pago': gastos "Planeado" de Deudas, Servicios o Suscripciones con fecha de hoy o anterior.
+// modo 'cobro': los 3 ingresos "Planeado" más próximos (atrasados primero), sin contar el sueldo.
 function tgPendientes(modo) {
   const cobro = modo === 'cobro';
   const hoy = tgHoy(), out = [], st = tgEstadoApp();
   if (st) {
     st.mov.forEach(v => {
-      const ok = cobro ? v && v.t === 'I' : v && v.t === 'G' && !v.ab && CATEGORIAS_CUOTA.indexOf(v.c) >= 0;
-      if (ok && v.s === 'P' && String(v.d) <= hoy)
+      const ok = cobro ? v && v.t === 'I' && TG_COBROS_SIN.indexOf(v.c) < 0 : v && v.t === 'G' && !v.ab && CATEGORIAS_CUOTA.indexOf(v.c) >= 0;
+      if (ok && v.s === 'P' && (cobro || String(v.d) <= hoy))
         out.push({ id: String(v.id), desc: String(v.x || v.c), cat: v.c, monto: Number(v.m) || 0, fecha: String(v.d), ing: cobro });
     });
   } else {
     const mov = SpreadsheetApp.getActive().getSheetByName('Movimientos');
     const ult = mov ? Math.min(mov.getLastRow(), ULTIMA_FILA) : 0;
     if (ult >= 5) mov.getRange(5, 1, ult - 4, 10).getValues().forEach(r => {
-      const ok = cobro ? r[2] === 'Ingreso' : r[2] === 'Gasto' && CATEGORIAS_CUOTA.indexOf(r[3]) >= 0;
+      const ok = cobro ? r[2] === 'Ingreso' && TG_COBROS_SIN.indexOf(r[3]) < 0 : r[2] === 'Gasto' && CATEGORIAS_CUOTA.indexOf(r[3]) >= 0;
       if (r[0] === '' || !ok || r[6] !== 'Planeado' || !(r[1] instanceof Date)) return;
       const f = Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd');
-      if (f <= hoy) out.push({ id: String(r[0]), desc: String(r[4] || r[3]), cat: r[3], monto: Number(r[5]) || 0, fecha: f, ing: cobro });
+      if (cobro || f <= hoy) out.push({ id: String(r[0]), desc: String(r[4] || r[3]), cat: r[3], monto: Number(r[5]) || 0, fecha: f, ing: cobro });
     });
   }
-  return out.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+  out.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+  return cobro ? out.slice(0, TG_COBROS_MAX) : out;
 }
 function tgLinea(p, i) {
   const hoy = tgHoy();
-  return (i + 1) + '. ' + p.desc + ': ' + soles(p.monto) + (p.fecha < hoy ? (p.ing ? ' (era para el ' : ' (venció el ') + fechaCorta(p.fecha) + ')' : '');
+  return (i + 1) + '. ' + p.desc + ': ' + soles(p.monto) + (p.fecha < hoy ? (p.ing ? ' (era para el ' : ' (venció el ') + fechaCorta(p.fecha) + ')' : p.ing ? (p.fecha === hoy ? ' (hoy)' : ' (' + fechaCorta(p.fecha) + ')') : '');
 }
 function tgTotal(lista) { return soles(lista.reduce((s, p) => s + p.monto, 0)); }
 
@@ -459,12 +460,12 @@ function tgRecordatorio(repaso) {
   tgGuardarConv({ paso: 'pregunta', modo: 'pago', fecha: hoy, repaso: !!repaso, msg: msg, sel: [] });
   return true;
 }
-// /cobros: los ingresos planificados de hoy (o atrasados) para marcarlos como recibidos.
+// /cobros: los 3 cobros planificados más próximos (sin el sueldo) para marcarlos como recibidos.
 function tgCobros() {
   const pend = tgPendientes('cobro'), c = tgConv(), hoy = tgHoy();
-  if (!pend.length) { tgEnviar('No tienes cobros planificados para hoy ✅'); return; }
+  if (!pend.length) { tgEnviar('No tienes cobros planificados (aparte del sueldo) ✅'); return; }
   tgQuitarBotones(c.msg);
-  const msg = tgEnviar('Estos cobros estaban planificados para hoy:\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) + '\n\n¿Ya recibiste alguno?',
+  const msg = tgEnviar('Tus próximos cobros (sin contar el sueldo):\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) + '\n\n¿Ya recibiste alguno?',
     [[{ text: 'Sí', callback_data: 'si' }, { text: 'No, todavía no', callback_data: 'no' }]]);
   tgGuardarConv({ paso: 'pregunta', modo: 'cobro', fecha: hoy, msg: msg, sel: [], espera: c.fecha === hoy && !!c.espera });
 }
@@ -506,8 +507,8 @@ function tgFin(c) {
   const pend = tgPendientes(c.modo);
   if (c.modo === 'cobro') {
     c.paso = ''; c.id = ''; c.sel = []; c.msg = null; c.modo = 'pago';
-    if (!pend.length) tgEnviar('¡Listo! No te quedan cobros pendientes para hoy 🎉');
-    else tgEnviar('Gracias. Te queda por cobrar:\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) + '\n\nEscribe /cobros cuando lo recibas.');
+    if (!pend.length) tgEnviar('¡Listo! No te quedan cobros planificados (aparte del sueldo) 🎉');
+    else tgEnviar('Gracias. Tus próximos cobros:\n\n' + pend.map(tgLinea).join('\n') + '\n\nTotal: ' + tgTotal(pend) + '\n\nEscribe /cobros cuando lo recibas.');
     tgGuardarConv(c);
     return;
   }
@@ -534,17 +535,15 @@ function tgMonto(t) {
 }
 
 /* ---------- Comandos de consulta y registro ---------- */
-const TG_AYUDA = 'Comandos:\n/pagos: pagos de hoy y vencidos\n/cobros: cobros planificados de hoy\n/saldo: saldo y libre para gastar\n/semana: pagos y cobros de los próximos 7 días\n/gasto 25 almuerzo: registra un gasto de hoy';
+const TG_AYUDA = 'Comandos:\n/pagos: pagos de hoy y vencidos\n/cobros: tus 3 próximos cobros (sin el sueldo)\n/semana: pagos y cobros de los próximos 7 días (llega solo cada lunes a las ' + tgHoraTexto(HORA_AVISO) + ')';
 const TG_COMANDOS = [
   { command: 'pagos', description: 'Pagos de hoy y vencidos' },
-  { command: 'cobros', description: 'Cobros planificados de hoy' },
-  { command: 'saldo', description: 'Saldo y libre para gastar' },
+  { command: 'cobros', description: 'Tus 3 próximos cobros (sin el sueldo)' },
   { command: 'semana', description: 'Pagos y cobros de los próximos 7 días' },
-  { command: 'gasto', description: 'Registrar un gasto: /gasto 25 almuerzo' },
   { command: 'ayuda', description: 'Ver los comandos' }
 ];
-const TG_FIJOS = ['Deudas', 'Ahorro', 'Servicios', 'Suscripciones']; // igual que la app: no cuentan para el ritmo diario
-const TG_SIN_CHAT = ['Deudas', 'Ahorro'];  // se registran desde la app (cuotas y metas)
+const TG_COBROS_MAX = 3;                  // /cobros muestra los 3 más próximos
+const TG_COBROS_SIN = ['Sueldo'];         // categorías que /cobros no muestra
 const TG_DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
 // Todos los movimientos y el saldo inicial: de la copia de la app o, si no existe, de las hojas.
@@ -561,26 +560,8 @@ function tgDatos() {
 }
 function tgSumarDias(iso, n) { const f = aFecha(iso); return Utilities.formatDate(new Date(f.getFullYear(), f.getMonth(), f.getDate() + n), TZ, 'yyyy-MM-dd'); }
 
-// /saldo: el mismo cálculo de "Libre para gastar" de la app (solo el saldo real; lo planificado se muestra aparte).
-function tgSaldo() {
-  const D = tgDatos(), hoy = tgHoy(), cm = hoy.slice(0, 7), f = aFecha(hoy);
-  const dia = f.getDate(), dim = new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate(), left = dim - dia + 1;
-  const sr = r2(D.s0 + D.mov.filter(v => v.s === 'R').reduce((a, v) => a + (v.t === 'I' ? v.m : -v.m), 0));
-  const libre = Math.max(0, sr), porDia = libre / left;
-  const pagos = D.mov.filter(v => v.t === 'G' && v.s === 'P' && String(v.d).slice(0, 7) <= cm).reduce((a, v) => a + v.m, 0);
-  const cobros = D.mov.filter(v => v.t === 'I' && v.s === 'P' && String(v.d).slice(0, 7) === cm).reduce((a, v) => a + v.m, 0);
-  const vari = D.mov.filter(v => v.t === 'G' && v.s === 'R' && String(v.d).slice(0, 7) === cm && v.d <= hoy && TG_FIJOS.indexOf(v.c) < 0).reduce((a, v) => a + v.m, 0);
-  const ritmo = vari / dia;
-  const L = ['Tu saldo hoy: ' + soles(sr), 'Libre para gastar: ' + soles(libre)];
-  if (libre > 0) L.push('≈ ' + soles(porDia) + ' por día · ' + left + (left === 1 ? ' día' : ' días') + ' hasta fin de mes');
-  else L.push('Tu saldo real está en cero o negativo.');
-  if (ritmo > 0) L.push(ritmo > porDia + 0.005 ? 'Ojo: vas gastando ' + soles(ritmo) + ' por día, más de lo que te alcanza.' : 'Vas gastando ' + soles(ritmo) + ' por día: estás dentro de lo planificado.');
-  L.push('');
-  L.push('Pagos planificados por hacer: ' + soles(pagos));
-  L.push('Cobros planificados este mes: ' + soles(cobros));
-  if (pagos > 0.005) L.push('Los pagos planificados se descuentan cuando los marcas como pagados.');
-  return L.join('\n');
-}
+// Cada lunes a la hora del aviso: el resumen de la semana (lo mismo que /semana).
+function semanaTelegram() { try { if (tgToken() && tgChat()) tgEnviar(tgSemana()); } catch (err) {} }
 
 // /semana: pagos y cobros planificados de hoy a 6 días más, agrupados por día.
 function tgSemana() {
@@ -603,42 +584,6 @@ function tgSemana() {
   return L.join('\n');
 }
 
-// /gasto 25 almuerzo: pide la categoría con botones y registra un gasto real de hoy.
-function tgGasto(c, resto) {
-  const partes = String(resto).trim().split(/\s+/).filter(Boolean);
-  let m = NaN, i = -1;
-  if (partes.length) { m = tgMonto(partes[0]); i = 0; if (!(m > 0)) { m = tgMonto(partes[partes.length - 1]); i = partes.length - 1; } }
-  if (!(m > 0)) { tgEnviar('Escribe el monto y una descripción, por ejemplo:\n/gasto 25 almuerzo'); return; }
-  if (m > 1000000) { tgEnviar('Ese monto parece muy alto. Revísalo y vuelve a intentarlo.'); return; }
-  const x = partes.filter((_, k) => k !== i).join(' ').slice(0, 80);
-  const D = tgDatos();
-  let cats = D.st && D.st.cats && Array.isArray(D.st.cats.G) ? D.st.cats.G.map(g => String(g && g.n || g)) : ['Servicios', 'Ropa', 'Alimentación', 'Transporte', 'Salud', 'Educación', 'Hogar', 'Ocio', 'Suscripciones', 'Otros'];
-  cats = cats.filter(n => n && TG_SIN_CHAT.indexOf(n) < 0).slice(0, 20);
-  const filas = [];
-  cats.forEach((n, k) => { if (k % 2 === 0) filas.push([]); filas[filas.length - 1].push({ text: n, callback_data: 'gc:' + k }); });
-  filas.push([{ text: 'Cancelar', callback_data: 'gx' }]);
-  tgQuitarBotones(c.msg);
-  c.paso = 'gcat'; c.gasto = { m: r2(m), x: x, cats: cats }; c.sel = [];
-  c.msg = tgEnviar('Gasto de ' + soles(m) + (x ? ' (' + x + ')' : '') + '. ¿En qué categoría?', filas);
-  tgGuardarConv(c);
-}
-function tgCrearGasto(cat, monto, desc) {
-  const hoy = tgHoy(), st = tgEstadoApp(), x = desc || cat;
-  let id = Date.now();
-  if (st) {
-    while (st.mov.some(v => v && v.id === id)) id++;
-    st.mov.push({ id: id, t: 'G', c: cat, d: hoy, m: monto, s: 'R', x: x, n: x });
-    st.ts = Date.now();
-    guardarEstado(JSON.stringify(st), st.ts);
-  }
-  const mov = SpreadsheetApp.getActive().getSheetByName('Movimientos');
-  const ult = mov ? Math.min(mov.getLastRow(), ULTIMA_FILA) : 0;
-  if (mov && ult < ULTIMA_FILA) mov.getRange(Math.max(ult, 4) + 1, 1, 1, 10).setValues([[String(id), aFecha(hoy), 'Gasto', cat, x, monto, 'Real', '', '', x]]);
-  let libre = null;
-  if (st) libre = Math.max(0, r2((Number(st.cfg && st.cfg.s0) || 0) + st.mov.filter(v => v && v.s === 'R').reduce((a, v) => a + (v.t === 'I' ? v.m : -v.m), 0)));
-  return { desc: x, libre: libre };
-}
-
 // Procesa una actualización de Telegram (mensaje o botón).
 function tgProcesar(u) {
   const chatDueno = tgChat();
@@ -659,9 +604,7 @@ function tgProcesar(u) {
       return;
     }
     if (/^\/cobros\b/i.test(texto)) return tgCobros();
-    if (/^\/saldo\b/i.test(texto)) return tgEnviar(tgSaldo());
     if (/^\/semana\b/i.test(texto)) return tgEnviar(tgSemana());
-    if (/^\/gasto\b/i.test(texto)) return tgGasto(c, texto.replace(/^\/gasto(@\w+)?/i, ''));
     if (/^\/(ayuda|help)\b/i.test(texto)) return tgEnviar(TG_AYUDA);
     if (c.paso === 'monto') {
       const p = tgPendientes().find(x => x.id === c.id);
@@ -690,16 +633,7 @@ function tgProcesar(u) {
   }
   responder();
   tgQuitarBotones(msgId);
-  if (d.indexOf('gc:') === 0 && c.paso === 'gcat' && c.gasto) {
-    const g = c.gasto, cat = g.cats[Number(d.slice(3))];
-    c.paso = ''; c.msg = null; c.gasto = null; tgGuardarConv(c);
-    if (!cat) return;
-    const r = tgCrearGasto(cat, g.m, g.x);
-    tgEnviar('Registré el gasto: ' + r.desc + ' · ' + cat + ' · ' + soles(g.m) + ' ✅' + (r.libre !== null ? '\nLibre para gastar ahora: ' + soles(r.libre) : ''));
-    return;
-  }
-  if (d === 'gx' && c.paso === 'gcat') { c.paso = ''; c.msg = null; c.gasto = null; tgGuardarConv(c); tgEnviar('Listo, no registré nada.'); return; }
-  if (d === 'si') { c.gasto = null; return tgElegir(c); }
+  if (d === 'si') return tgElegir(c);
   if (d === 'no' && c.paso === 'pregunta' && c.modo === 'cobro') {
     c.paso = ''; c.msg = null; c.modo = 'pago'; tgGuardarConv(c);
     tgEnviar('Entendido. Escribe /cobros cuando lo recibas.');
@@ -752,8 +686,9 @@ function revisarTelegram() {
 
 function instalarTelegram() {
   tgApi('deleteWebhook', {});
-  ScriptApp.getProjectTriggers().filter(t => ['revisarTelegram', 'repasoTelegram'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t => ['revisarTelegram', 'repasoTelegram', 'semanaTelegram'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('revisarTelegram').timeBased().everyMinutes(1).create();
+  ScriptApp.newTrigger('semanaTelegram').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(HORA_AVISO).inTimezone(TZ).create();
   HORAS_REPASO.forEach(h => ScriptApp.newTrigger('repasoTelegram').timeBased().everyDays(1).atHour(h).inTimezone(TZ).create());
   instalarAvisoDiario(); // vuelve a crear el aviso diario con la hora actual de HORA_AVISO
   tgApi('setMyCommands', { commands: TG_COMANDOS }); // menú de comandos en Telegram
