@@ -68,6 +68,17 @@ El aviso diario se instala solo en la primera sincronización. Para usar otro co
 
 El aviso diario lista las cuotas de Deudas, Servicios y Suscripciones que están "Planeado" y vencen hoy, mañana o ya vencieron. Quien conozca el nombre del tema puede leer los avisos, por eso debe ser largo y privado.
 
+## Recordatorios de pago por Telegram (con respuestas)
+
+El script puede escribirte por Telegram los pagos que vencen hoy (o ya vencieron) de Deudas, Servicios y Suscripciones, y tú respondes con botones: qué pagaste, si fue completo o parcial (el monto se escribe), y si hiciste otro pago. Lo que marques se guarda en la hoja y en la app, igual que "Ya pagué" o "Pago parcial". Nunca borra movimientos.
+
+1. En Telegram, escríbele a **@BotFather** > `/newbot` y copia el token.
+2. En Apps Script > Propiedades de la secuencia de comandos > agrega `TELEGRAM_TOKEN` con ese token. **Nunca lo pegues en el código ni en este repositorio.**
+3. Ejecuta `instalarTelegram` una vez (o abre la app: se instala sola en la siguiente sincronización).
+4. Escríbele `/start` a tu bot. Ese chat queda vinculado (te llega un correo) y el bot no responde a nadie más. `/pagos` muestra lo pendiente cuando quieras.
+
+El recordatorio llega a las 8:00 (Lima). Si respondes "No, todavía no" o no respondes, se repite a las 18:00. El bot revisa tus respuestas cada minuto, así que puede tardar hasta un minuto en contestar.
+
 ## Actualizar la app
 
 Sube el nuevo `index.html` y cambia el número de `CACHE` en `sw.js` (por ejemplo de `mis-finanzas-v2` a `mis-finanzas-v3`) para que el teléfono descargue la versión nueva.
