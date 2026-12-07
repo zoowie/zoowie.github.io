@@ -326,7 +326,7 @@ function gsBar(){if(!gs.on)return '<div id="gsbar"></div>';
 function gsKick(){if(!gs.on)return;gs.dirty=true;gsPend(true);clearTimeout(gsT);gsT=setTimeout(gsRun,300)}
 // En iPhone, una petición keepalive que Google redirige puede quedarse colgada: solo se usa al cerrar u ocultar la app.
 // Nunca se queda esperando para siempre: si tu hoja no responde en GS_MAX ms, se corta y se reintenta.
-const GS_MAX=window.GS_MAX_TEST||20000;
+const GS_MAX=window.GS_MAX_TEST||40000;
 async function gsPost(payload){
   let j,tm;const ac=typeof AbortController==='function'?new AbortController():null;
   const call=(async()=>{let r;
@@ -499,7 +499,7 @@ const ui={tab:'home',mes:todayS().slice(0,7),filt:'all',sheet:false,arm:null,f:n
 ui.av=avisos().length>0;
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
-function head(){const n=avisos().length;const d=new Date();return (ui.vd?`<div class="scn" role="status"><span>${I('cal')}Escenario al <b>${fd(ui.vd)}</b>: lo planeado hasta ese día se ve como pagado. Tus datos no cambian.</span><button class="pill" data-a="vdx">Volver a hoy</button></div>`:'')+`<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;flex-direction:column;gap:8px"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell" data-a="cal" aria-label="Ver saldo a una fecha">${I('cal')}</button></div></div>`+gsBar()}
+function head(){const n=avisos().length;const d=new Date();return (ui.vd?`<div class="scn" role="status"><span>${I('cal')}Escenario al <b>${fd(ui.vd)}</b>: lo planeado hasta ese día se ve como pagado. Tus datos no cambian.</span><button class="pill" data-a="vdx">Volver a hoy</button></div>`:'')+`<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;flex-direction:column;gap:8px;margin:12px 0 8px"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell" data-a="cal" aria-label="Ver saldo a una fecha">${I('cal')}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1" aria-label="Mes anterior">${I('left')}</button><span>${ml(ym)}</span><button data-a="mes" data-v="1" aria-label="Mes siguiente">${I('right')}</button></div>`}
 
 // Libre para gastar: se calcula solo con el saldo real de hoy. Los pagos e ingresos planificados
