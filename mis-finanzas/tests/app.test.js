@@ -260,7 +260,7 @@ test('Google Sheets: con error no insiste cada minuto, espera 15 min', async () 
   await ctx.close();
 });
 
-for (const device of ['iPhone SE', 'iPhone 13']) {
+for (const device of ['iPhone 8', 'iPhone 13']) {
   test('en ' + device + ' las ventanas se ven completas sin deslizar', async () => {
     const { ctx, page } = await open({ device });
     const fits = async name => {
@@ -609,6 +609,115 @@ test('nuevo diseño: sin emojis, íconos de línea, filtros en una línea y mese
   const h2 = await page.textContent('#app h2');
   assert.match(h2, /^[A-ZÁÉÍÓÚ]/, 'el mes empieza con mayúscula: ' + h2);
   assert.strictEqual(await page.locator('.item.due .dt').count() > 0, true, 'fecha grande a la izquierda');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('ajustes: con presupuesto, Editar y Eliminar quedan en una sola fila', async () => {
+  const { ctx, page, errors } = await open({ device: 'iPhone 13' });
+  await page.click('.tabs button[data-v="mant"]');
+  await page.locator('.cat', { hasText: 'Servicios' }).locator('[data-a="cedit"]').click();
+  await page.fill('#cb', '201'); await page.click('.sh .pri[data-a="csave"]');
+  const it = page.locator('.cat', { hasText: 'Servicios' });
+  assert.match(await it.textContent(), /Presupuesto S\/\s?201\.00 al mes/);
+  const [e, d] = await Promise.all([it.locator('[data-a="cedit"]').boundingBox(), it.locator('[data-a="cdl"]').boundingBox()]);
+  assert.ok(Math.abs(e.y - d.y) < 2, 'Editar y Eliminar a la misma altura');
+  const ropa = await page.locator('.cat', { hasText: 'Ropa' }).boundingBox(), serv = await it.boundingBox();
+  assert.ok(serv.height <= ropa.height + 24, 'la fila no crece de más: ' + serv.height + ' vs ' + ropa.height);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('movimientos: "Planeado · Marcar real", Editar y Eliminar en una sola fila', async () => {
+  for (const device of ['iPhone 8', 'iPhone 13']) {
+    const { ctx, page, errors } = await open({ device });
+    await page.click('.tabs .plus'); await page.fill('#fm', '2650'); await page.fill('#fx', 'Sueldo de Diciembre');
+    await page.click('.sh [data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
+    await page.click('.tabs button[data-v="mov"]');
+    const it = page.locator('.item', { hasText: 'Sueldo de Diciembre' });
+    assert.strictEqual((await it.locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
+    const ys = await Promise.all(['tog', 'medit', 'del'].map(a => it.locator('[data-a="' + a + '"]').boundingBox().then(b => Math.round(b.y + b.height / 2))));
+    assert.ok(Math.max(...ys) - Math.min(...ys) < 3, device + ': en una sola fila ' + ys);
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test('botón calendario: saldo a la fecha elegida y mes desde el día 01', async () => {
+  const { ctx, page, errors } = await open({ clock: true });
+  await page.clock.setFixedTime(new Date('2026-12-07T10:00:00'));
+  await page.reload(); await dismissAvisos(page);
+  await page.evaluate(() => { st.cfg.s0 = 1000; st.cfg.ok = true;
+    st.mov.push({ id: 1, t: 'I', c: 'Sueldo', x: 'Sueldo nov', d: '2026-11-30', m: 500, s: 'R' },
+      { id: 2, t: 'G', c: 'Servicios', x: 'Luz', d: '2026-12-03', m: 100, s: 'R' },
+      { id: 3, t: 'I', c: 'Sueldo', x: 'Sueldo dic', d: '2026-12-15', m: 2000, s: 'P' },
+      { id: 4, t: 'G', c: 'Ropa', x: 'Polo', d: '2026-12-20', m: 300, s: 'P' }); save(); render(); });
+  await page.click('[data-a="cal"]');
+  assert.strictEqual(await page.inputValue('#cald'), '2026-12-07');
+  let txt = await page.textContent('#calr');
+  assert.match(txt, /S\/ 1,400\.00/, 'saldo hoy = 1000 + 500 − 100');
+  const [bell, cal] = await Promise.all([page.locator('[data-a="av"]').boundingBox(), page.locator('[data-a="cal"]').boundingBox()]);
+  assert.ok(cal.y > bell.y + bell.height - 1 && Math.abs(cal.x - bell.x) < 2, 'el calendario está debajo de la campana');
+  assert.match(txt, /Del 01\/12\/2026 al 07\/12\/2026/);
+  assert.match(txt, /S\/ 0\.00 − S\/ 100\.00 = -S\/ 100\.00/);
+  await page.fill('#cald', '2026-12-31');
+  txt = await page.textContent('#calr');
+  assert.match(txt, /Saldo al 31\/12\/2026/);
+  assert.match(txt, /Asumiendo que se cumplió todo lo planeado/);
+  assert.match(txt, /S\/ 3,100\.00/, 'proyectado = 1400 + 2000 − 300');
+  assert.match(txt, /S\/ 2,000\.00 − S\/ 400\.00 = S\/ 1,600\.00/);
+  await page.fill('#cald', '2026-11-30');
+  assert.match(await page.textContent('#calr'), /Del 01\/11\/2026 al 30\/11\/2026/);
+  await page.fill('#cald', '2026-12-31');
+  await page.click('.sh .pri[data-a="calok"]');
+  assert.strictEqual(await page.locator('#cald').count(), 0);
+  let hero = await page.textContent('.hero');
+  assert.match(hero, /Saldo al 31\/12\/2026/); assert.match(hero, /S\/ 3,100\.00/, 'Inicio muestra el saldo de la fecha elegida');
+  await page.click('.hero [data-a="vdx"]');
+  hero = await page.textContent('.hero');
+  assert.match(hero, /Saldo real hoy/); assert.match(hero, /S\/ 1,400\.00/);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('al cambiar de sección siempre empieza desde arriba', async () => {
+  const { ctx, page, errors } = await open({ device: 'iPhone 13' });
+  await page.evaluate(() => { for (let k = 0; k < 30; k++) st.mov.push({ id: k + 1, t: 'G', c: 'Otros', x: 'Gasto ' + k, d: todayS(), m: 1, s: 'R' }); save(); render(); });
+  await page.click('.tabs button[data-v="mov"]');
+  await page.evaluate(() => window.scrollTo(0, 2000));
+  assert.ok(await page.evaluate(() => window.scrollY) > 100);
+  await page.click('.tabs button[data-v="mant"]');
+  assert.strictEqual(await page.evaluate(() => window.scrollY), 0, 'Ajustes empieza arriba');
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  await page.click('.tabs button[data-v="mov"]');
+  assert.strictEqual(await page.evaluate(() => window.scrollY), 0, 'Movimientos empieza arriba');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('escenario del calendario: lo planeado hasta esa fecha se ve pagado sin cambiar tus datos', async () => {
+  const { ctx, page, errors } = await open({ clock: true });
+  await page.clock.setFixedTime(new Date('2026-12-07T10:00:00'));
+  await page.reload(); await dismissAvisos(page);
+  await page.evaluate(() => { st.cfg.s0 = 1000; st.cfg.ok = true;
+    st.mov.push({ id: 11, g: 11, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 1/2', d: '2026-12-10', m: 100, s: 'P' },
+      { id: 12, g: 11, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 2/2', d: '2027-01-10', m: 100, s: 'P' },
+      { id: 13, t: 'I', c: 'Sueldo', x: 'Sueldo dic', d: '2026-12-15', m: 2000, s: 'P' }); save(); render(); });
+  await page.click('[data-a="cal"]'); await page.fill('#cald', '2026-12-31'); await page.click('.sh .pri[data-a="calok"]');
+  assert.match(await page.textContent('.scn'), /Escenario al 31\/12\/2026/);
+  assert.match(await page.textContent('.hero'), /S\/ 2,900\.00/);
+  await page.click('.tabs button[data-v="debt"]');
+  const deb = await page.textContent('#app');
+  assert.match(deb, /Celular/, 'la deuda se mantiene');
+  assert.match(deb, /Pagado S\/ 100\.00/, 'la cuota de diciembre se ve pagada');
+  await page.click('.tabs button[data-v="mov"]');
+  const it = page.locator('.item', { hasText: 'Sueldo dic' });
+  assert.strictEqual((await it.locator('[data-a="tog"]').textContent()).trim(), 'Cobrado · escenario');
+  await it.locator('[data-a="tog"]').click();
+  assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.s)), ['P', 'P', 'P'], 'tus datos siguen como planeados');
+  await page.click('.scn [data-a="vdx"]');
+  assert.strictEqual(await page.locator('.scn').count(), 0);
+  assert.strictEqual((await page.locator('.item', { hasText: 'Sueldo dic' }).locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
