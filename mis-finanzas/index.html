@@ -79,6 +79,7 @@ h2{font-size:12px;margin:20px 0 8px;color:var(--mut);text-transform:uppercase;le
 .gsbar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut);margin:-4px 0 10px}
 .gsbar.bad{background:var(--card);border:1px solid var(--bad);border-left:4px solid var(--bad);color:var(--bad);border-radius:12px;padding:8px 10px;margin:0 0 10px}
 .gsbar .pill{white-space:nowrap}
+#tip{position:fixed;left:14px;right:14px;bottom:calc(76px + env(safe-area-inset-bottom,0px));max-width:452px;margin:0 auto;z-index:8;background:var(--tx);color:var(--bg);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.4;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 #gsload{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
 #gsload .gsl{background:var(--card);color:var(--tx);border-radius:18px;padding:22px 24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;max-width:280px}
 #gsload .spin{width:34px;height:34px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--ac);animation:gsspin .9s linear infinite}
@@ -323,13 +324,29 @@ const ICO={bad:'⛔',warn:'⚠️',info:'💡',ok:'✅'};
 function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;gap:8px"><button class="bell" data-a="av" aria-label="Avisos">🔔${n?`<i>${n}</i>`:''}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1">‹</button><span>${ml(ym)}</span><button data-a="mes" data-v="1">›</button></div>`}
 
+// Libre para gastar: saldo real menos lo que ya está comprometido (gastos planeados vencidos o de este mes).
+// Los ingresos planeados no se cuentan hasta que llegan, para no gastar dinero que aún no tienes.
+const FIJOS=['Deudas','Ahorro','Servicios','Suscripciones'];
+function libre(){const td=todayS(),cm=td.slice(0,7),t=new Date(),dim=new Date(t.getFullYear(),t.getMonth()+1,0).getDate(),dia=t.getDate(),left=dim-dia+1;
+  const comp=st.mov.filter(v=>v.t==='G'&&v.s==='P'&&v.d.slice(0,7)<=cm).reduce((a,v)=>a+v.m,0);
+  const sr=saldoReal(),free=Math.max(0,sr-comp),porDia=free/left;
+  // Ritmo: gasto real del día a día (sin deudas, ahorro, servicios ni suscripciones) en lo que va del mes.
+  const vari=st.mov.filter(v=>v.t==='G'&&v.s==='R'&&v.d.slice(0,7)===cm&&v.d<=td&&!FIJOS.includes(v.c)).reduce((a,v)=>a+v.m,0);
+  const ritmo=vari/dia,dura=ritmo>0?Math.floor(free/ritmo):null;
+  return {sr,comp,free,porDia,left,ritmo,dura}}
+function libreCard(){const L=libre();
+  const tip=L.free<=0?'<div class="mut neg" style="margin-top:6px">Lo que tienes ya está comprometido con pagos planificados de este mes.</div>'
+    :`<div class="mut" style="margin-top:6px">≈ <b>${money(L.porDia)}</b> por día · ${L.left} día${L.left>1?'s':''} hasta fin de mes</div>`;
+  const beh=L.ritmo>0?(L.ritmo>L.porDia+.005?`<div class="av warn" style="margin:8px 0 0"><span>⚠️</span><div><b>Vas gastando ${money(L.ritmo)} por día</b><span class="mut">Más de lo que te alcanza (${money(L.porDia)}). A este ritmo te quedarías sin dinero libre en ${L.dura} día${L.dura===1?'':'s'}.</span></div></div>`
+    :`<div class="mut" style="margin-top:4px">Vas gastando ${money(L.ritmo)} por día: estás dentro de lo planificado.</div>`):'';
+  return `<div class="card"><div class="row"><div><b>Libre para gastar</b><div class="mut">Saldo real${L.comp>.005?' menos '+money(L.comp)+' ya comprometido':''}</div></div><b class="${L.free<=0?'neg':'pos'}">${money(L.free)}</b></div>${tip}${beh}</div>`}
 function home(){
   const ym=ui.mes,M=mes(ym,true),MP=mes(ym),n=M.ing-M.gas,cm=todayS().slice(0,7),sr=saldoReal(),free=Math.max(0,sr);
   const dim=new Date(+cm.slice(0,4),+cm.slice(5),0).getDate(),left=dim-new Date().getDate()+1;
   const pi=MP.ing-M.ing,pg=MP.gas-M.gas,pend=x=>x>.005?`<span class="mut" style="display:block;font-size:10.5px;margin-top:2px">+${money(x)} pendiente</span>`:'';
   const up=st.mov.filter(v=>v.t==='G'&&CUOTAS.includes(v.c)&&v.s==='P'&&v.d.slice(0,7)<=cm).sort((a,b)=>a.d<b.d?-1:1).slice(0,10);
   return head()+(st.mov.length?'':onb())+`<div class="card hero"><small>Saldo real (lo que tienes hoy)</small><div class="big">${money(sr)}</div><small>Proyectado a fin de ${ml(ym)}, si se cumple lo planeado: <b>${money(cierre(ym))}</b></small></div>
-  <div class="card"><div class="row"><div><b>Libre para gastar</b><div class="mut">Según tu saldo real de hoy</div></div><b class="${sr<0?'neg':'pos'}">${money(free)}</b></div>${sr>0?`<div class="mut" style="margin-top:6px">≈ <b>${money(sr/left)}</b> por día · ${left} día${left>1?'s':''} hasta fin de mes</div>`:sr<0?'<div class="mut neg" style="margin-top:6px">Tu saldo real es negativo.</div>':''}</div>
+  ${libreCard()}
   ${nav(ym)}
   <div class="grid3"><div class="tile"><span class="mut">Ingresos</span><b class="pos">${money(M.ing)}</b>${pend(pi)}</div><div class="tile"><span class="mut">Gastos</span><b class="neg">${money(M.gas)}</b>${pend(pg)}</div><div class="tile"><span class="mut">Neto real</span><b class="${n<0?'neg':'pos'}">${money(n)}</b></div></div>
   <div class="mut" style="margin:6px 2px 0;font-size:11px">Montos ya ocurridos (Real). Lo pendiente se suma cuando lo marcas como pagado o cobrado.</div>
@@ -515,6 +532,10 @@ function render(){
   $('#app').innerHTML=body+'<div class="tabs"><div>'+T.map(t=>t?`<button class="${ui.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`:'<button class="plus" data-a="open" data-v="G" aria-label="Agregar movimiento">+</button>').join('')+'</div></div>'+sheet()+askHtml();
   const n=$('.sh');if(n&&sc)n.scrollTop=sc;
 }
+// Consejo tras registrar un gasto: cuánto puedes gastar por día desde hoy (solo informativo).
+function tipGasto(){const L=libre(),o=document.getElementById('tip');if(o)o.remove();const d=document.createElement('div');d.id='tip';d.setAttribute('role','status');
+  d.innerHTML=L.free>0?`💡 Consejo: desde hoy puedes gastar hasta <b>${money(L.porDia)}</b> por día hasta fin de mes.`:'💡 Consejo: ya no te queda dinero libre este mes sin tocar lo planificado.';
+  document.body.appendChild(d);setTimeout(()=>{const x=document.getElementById('tip');if(x)x.remove()},7000)}
 function openSheet(t){ui.av=false;ui.sheet=true;ui.f={t:t==='I'?'I':'G',m:'',c:t==='I'?(CATS.I[0]||'Otros ingresos'):t==='A'?'Ahorro':'Otros',x:'',d:todayS(),s:'R',r:'1',n:'6',c0:'1',ct:'12',a:'',cur:'PEN',dm:'C'}}
 function act(a,v){const v0=v;
   if(a!=='del'&&a!=='reset'&&a!=='dels'&&a!=='cdel'&&a!=='gdel'&&a!=='cdl'&&a!=='mdel'&&a!=='ddel'&&a!=='abdel')ui.arm=null;
@@ -603,7 +624,7 @@ function act(a,v){const v0=v;
   else if(a==='del'){if(ui.arm==+v){removeMov(+v);ui.arm=null;save()}else ui.arm=+v}
   else if(a==='abdel'){if(ui.arm==='ab'+v0){removeMov(+v0);ui.arm=null;save()}else ui.arm='ab'+v0}
   else if(a==='reset'){if(ui.arm==='reset'){st=blank();sync();ui.arm=null;save()}else ui.arm='reset'}
-  else if(a==='save'){const e=build();if(e){render();$('#err').textContent=e;return}ui.mes=(ui.f.d||todayS()).slice(0,7);ui.sheet=false;save()}
+  else if(a==='save'){const e=build();if(e){render();$('#err').textContent=e;return}ui.mes=(ui.f.d||todayS()).slice(0,7);const wasG=ui.f.t==='G';ui.sheet=false;save();if(wasG)tipGasto()}
   render();
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t)act(t.dataset.a,t.dataset.v)});

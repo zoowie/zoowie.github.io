@@ -422,8 +422,13 @@ test('libre para gastar y análisis usan el saldo real, no lo planeado', async (
   const txt = await page.textContent('#app');
   assert.match(await page.textContent('.hero .big'), /S\/\s*100\.00/);
   const dias = await page.evaluate(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate() - t.getDate() + 1; });
-  const porDia = (100 / dias).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  assert.ok(txt.includes('S/ ' + porDia), 'por día = saldo real / días restantes (' + porDia + ')');
+  const comp = fut.slice(0, 7) === new Date().toISOString().slice(0, 7) ? 500 : 0; // el gasto planeado cuenta si vence este mes
+  const libreEsp = Math.max(0, 100 - comp);
+  if (libreEsp > 0) {
+    const porDia = (libreEsp / dias).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    assert.ok(txt.includes('S/ ' + porDia), 'por día = (saldo real − comprometido) / días restantes (' + porDia + ')');
+  } else assert.match(txt, /ya está comprometido/);
+  assert.doesNotMatch(txt, /3,100/, 'el ingreso planeado no se cuenta');
   assert.match(txt, /Aún no hay movimientos reales para analizar/);
   await ctx.close();
 });
@@ -479,5 +484,41 @@ test('si la carga es rápida no aparece el indicador', async () => {
   await page.click('.sh .pri[data-a="avx"]');
   await new Promise(r => setTimeout(r, 2600));
   assert.strictEqual(await page.locator('#gsload').count(), 0);
+  await ctx.close();
+});
+
+async function setSaldo(page, v) { await page.click('[data-a="set"]'); await page.fill('#cs0', v); await page.click('[data-a="savecfg"]'); }
+const hoyMas = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+test('libre para gastar descuenta los pagos planificados del mes', async () => {
+  const { ctx, page } = await open();
+  await setSaldo(page, '1000');
+  await page.click('.tabs .plus'); await page.fill('#fm', '300'); await page.click('.sh .chip[data-v="Servicios"]');
+  await page.fill('#fd', hoyMas(0)); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
+  await page.click('.tabs button[data-v="home"]');
+  const txt = await page.textContent('#app');
+  assert.match(txt, /menos S\/ 300\.00 ya comprometido/);
+  assert.match(txt, /Libre para gastar.*S\/ 700\.00/s);
+  await ctx.close();
+});
+
+test('avisa cuando el ritmo de gasto supera lo que alcanza por día', async () => {
+  const { ctx, page } = await open();
+  await setSaldo(page, '200');
+  await addMovement(page, { monto: '150', desc: 'Compras grandes' });
+  await page.click('.tabs button[data-v="home"]');
+  const L = await page.evaluate(() => libre());
+  if (L.ritmo > L.porDia) assert.match(await page.textContent('#app'), /Vas gastando S\/ [\d,.]+ por día/);
+  assert.ok(L.ritmo > 0);
+  await ctx.close();
+});
+
+test('al registrar un gasto muestra el consejo de gasto diario', async () => {
+  const { ctx, page } = await open();
+  await setSaldo(page, '500');
+  await addMovement(page, { monto: '20', desc: 'Almuerzo' });
+  await page.waitForSelector('#tip');
+  assert.match(await page.textContent('#tip'), /Consejo: desde hoy puedes gastar hasta S\/ [\d,.]+ por día/);
+  await addMovement(page, { tipo: 'I', monto: '20', desc: 'Venta' });
   await ctx.close();
 });

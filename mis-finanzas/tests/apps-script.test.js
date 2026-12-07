@@ -40,21 +40,27 @@ function makeSheet(name) {
 }
 function load({ props = {}, sheets = [] } = {}) {
   const book = new Map(sheets.map(n => [n, makeSheet(n)]));
-  const fetches = [];
+  const fetches = [], mails = [], triggers = [];
   const ctx = {
     console,
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    MailApp: { sendEmail: o => mails.push(o) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'dueno@example.com' }) },
     SpreadsheetApp: { getActive: () => ({ getSheetByName: n => book.get(n) || null, insertSheet: n => { const s = makeSheet(n); book.set(n, s); return s; } }) },
     UrlFetchApp: { fetch: (url, opt) => { fetches.push({ url, body: JSON.parse(opt.payload) }); } },
     Utilities: { formatDate: d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') },
-    ScriptApp: {}
+    ScriptApp: {
+      getProjectTriggers: () => triggers,
+      deleteTrigger: t => { triggers.splice(triggers.indexOf(t), 1); },
+      newTrigger: fn => { const t = { fn, getHandlerFunction: () => fn }; const chain = { timeBased: () => chain, everyDays: () => chain, atHour: h => { t.hour = h; return chain; }, inTimezone: () => chain, create: () => { triggers.push(t); return t; } }; return chain; }
+    }
   };
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { ctx, book, fetches, post };
+  return { ctx, book, fetches, post, mails, triggers, props };
 }
 
 const ROWS = [
@@ -134,7 +140,7 @@ test('el aviso diario lista cuotas planeadas que vencen hoy o mañana', () => {
   ] });
   s.ctx.avisoDiario();
   assert.strictEqual(s.fetches.length, 1);
-  assert.match(s.fetches[0].body.message, /Hoy · Cuota celular · S\/ 80\.00/);
+  assert.match(s.fetches[0].body.message, /Vence hoy · Cuota celular · S\/ 80\.00/);
   assert.doesNotMatch(s.fetches[0].body.message, /Luz|Cine/);
 });
 
@@ -170,4 +176,71 @@ test('guarda una copia completa y la devuelve con load (otro navegador)', () => 
 test('load también exige la clave', () => {
   const { post } = load({ props: { CLAVE: 'k' } });
   assert.strictEqual(post({ token: 'x', action: 'load' }).error, 'auth');
+});
+
+const iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+
+test('correo por cada ingreso o gasto nuevo y por cada pago registrado, solo de lo que cambió', () => {
+  const s = load({ props: { CLAVE: 'k' } });
+  const r1 = ['1', '2026-12-01', 'Ingreso', 'Sueldo', 'Sueldo dic', 3000, 'Real', '', '', ''];
+  const r2 = ['2', '2026-12-20', 'Gasto', 'Deudas', 'Celular cuota 1/12', 80, 'Planeado', '', '', 'Celular'];
+  s.post({ token: 'k', action: 'sync', rows: [r1, r2] });
+  assert.strictEqual(s.mails.length, 1);
+  assert.strictEqual(s.mails[0].to, 'dueno@example.com');
+  assert.match(s.mails[0].subject, /1 ingreso nuevo, 1 gasto nuevo/);
+  assert.match(s.mails[0].body, /Ingreso · Sueldo · Sueldo dic · S\/ 3000\.00 · 01\/12\/2026/);
+  assert.match(s.mails[0].body, /Planeado: Gasto · Deudas · Celular cuota 1\/12 · S\/ 80\.00/);
+  // Sin cambios: no hay correo
+  s.post({ token: 'k', action: 'sync', rows: [r1, r2] });
+  assert.strictEqual(s.mails.length, 1);
+  // La cuota se paga: correo de pago
+  s.post({ token: 'k', action: 'sync', rows: [r1, ['2', '2026-12-20', 'Gasto', 'Deudas', 'Celular cuota 1/12', 80, 'Real', '', '', 'Celular']] });
+  assert.strictEqual(s.mails.length, 2);
+  assert.match(s.mails[1].subject, /1 pago o cobro registrado/);
+  assert.match(s.mails[1].body, /Pagado: Gasto · Deudas/);
+  assert.match(s.mails[1].htmlBody, /<li>/);
+});
+
+test('los correos se pueden apagar o enviar a otra dirección', () => {
+  let s = load({ props: { CLAVE: 'k', CORREO_AVISOS: 'no' } });
+  s.post({ token: 'k', action: 'sync', rows: [['1', '2026-12-01', 'Gasto', 'Otros', 'x', 5, 'Real', '', '', '']] });
+  assert.strictEqual(s.mails.length, 0);
+  s = load({ props: { CLAVE: 'k', CORREO: 'otro@example.com' } });
+  s.post({ token: 'k', action: 'sync', rows: [['1', '2026-12-01', 'Gasto', 'Otros', 'x', 5, 'Real', '', '', '']] });
+  assert.strictEqual(s.mails[0].to, 'otro@example.com');
+});
+
+test('al conectar una hoja vacía con muchos datos no llena el correo', () => {
+  const s = load({ props: { CLAVE: 'k' } });
+  const rows = Array.from({ length: 30 }, (_, i) => [String(i), '2026-12-01', 'Gasto', 'Otros', 'x' + i, 1, 'Real', '', '', '']);
+  s.post({ token: 'k', action: 'sync', rows });
+  assert.strictEqual(s.mails.length, 0);
+});
+
+test('la primera sincronización instala sola el aviso diario de las 8:00', () => {
+  const s = load({ props: { CLAVE: 'k' } });
+  s.post({ token: 'k', action: 'sync', rows: [] });
+  s.post({ token: 'k', action: 'sync', rows: [] });
+  assert.strictEqual(s.triggers.length, 1);
+  assert.strictEqual(s.triggers[0].fn, 'avisoDiario');
+  assert.strictEqual(s.triggers[0].hour, 8);
+});
+
+test('el aviso diario manda por correo cuotas y cobros planificados que vencen', () => {
+  const s = load({ props: { CLAVE: 'k' } });
+  const d = new Date(), man = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), ayer = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+  s.post({ token: 'k', action: 'sync', rows: [
+    ['1', iso(ayer), 'Gasto', 'Deudas', 'Tarjeta', 200, 'Planeado', '', '', ''],
+    ['2', iso(man), 'Ingreso', 'Sueldo', 'Sueldo', 3000, 'Planeado', '', '', ''],
+    ['3', iso(d), 'Gasto', 'Ocio', 'Cine', 20, 'Planeado', '', '', '']
+  ] });
+  const n0 = s.mails.length;
+  s.ctx.avisoDiario();
+  const m = s.mails[n0];
+  assert.ok(m, 'envía correo');
+  assert.match(m.subject, /1 pago pendiente y 1 cobro planificado/);
+  assert.match(m.body, /Vencida · Tarjeta · S\/ 200\.00/);
+  assert.match(m.body, /Cobras mañana · Sueldo · S\/ 3000\.00/);
+  assert.doesNotMatch(m.body, /Cine/);
+  assert.strictEqual(s.fetches.length, 0, 'sin NTFY_TEMA no usa ntfy');
 });
