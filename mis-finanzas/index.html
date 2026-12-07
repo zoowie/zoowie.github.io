@@ -130,8 +130,7 @@ h2{font-size:13px;font-weight:500;margin:24px 0 8px;color:var(--tx2);letter-spac
 #tip{position:fixed;left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));max-width:488px;margin:0 auto;z-index:8;background:var(--tx);color:var(--bg);border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.16)}
 #tip .ic{margin-right:6px}
 #gsload{position:fixed;inset:0;z-index:40;background:rgba(9,9,11,.42);display:flex;align-items:center;justify-content:center}
-#gsload .gsx{position:absolute;top:8px;right:8px;width:40px;height:40px;border:0;border-radius:50%;background:var(--raised);color:var(--tx);display:grid;place-items:center;padding:0}
-#gsload .gsl{position:relative;background:var(--card);color:var(--tx);border-radius:16px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;max-width:280px}
+#gsload .gsl{background:var(--card);color:var(--tx);border-radius:16px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;max-width:280px}
 #gsload .spin{width:32px;height:32px;border-radius:50%;border:3px solid var(--raised);border-top-color:var(--ac);animation:gsspin .9s linear infinite}
 @keyframes gsspin{to{transform:rotate(360deg)}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -233,31 +232,13 @@ h2{font-size:17px;font-weight:600;color:var(--tx);margin:28px 0 12px}
 .sh .seg{padding:2px}
 .sh .lb{margin-top:4px}
 .sh h3{margin-bottom:4px}
-/* Ajustes: botones Editar/Eliminar siempre en una fila a la derecha; el texto se acomoda en dos líneas si hace falta */
-.cat>div{flex:1;min-width:0}
-.cat>span{display:flex;align-items:center;gap:4px;flex:none;white-space:nowrap}
-.cat .pill{padding:7px 12px}
-.cat .pill.del{padding:7px 8px}
-/* Movimientos: estado, Editar y Eliminar en una sola fila */
-.acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 6px;margin-top:7px}
-.acts .pill,.acts .lnk{white-space:nowrap;font-size:12.5px}
-.acts .pill{padding:6px 11px}
-.acts .pill.r{padding:3px 9px}
-.acts .lnk{padding:6px 2px}
-@media (max-width:400px){.acts{gap:6px 4px}.acts .pill,.acts .lnk{font-size:12px}.acts .pill{padding:6px 9px}}
-/* Saldo a una fecha */
-.scn{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -16px;padding:8px 16px;background:#e8661f;color:#fff;font-size:12.5px}.scn .ic{width:15px;height:15px;margin-right:6px}.scn .pill{flex:none;white-space:nowrap;background:rgba(255,255,255,.2);color:#fff;padding:5px 10px;font-size:12px}
-.vdb{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12)!important;color:var(--bandtx)!important}.vdb .ic{width:16px;height:16px}
-.cal{display:grid;gap:10px;margin-top:12px}
-.cal .row{padding:10px 12px;border-radius:12px;background:var(--raised)}
-.cal .row b{font-size:16px}
 </style>
 
 </head>
 <body>
 <div id="app"></div>
 <script>
-const ICN={"x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "cal": "<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/>", "home": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "rec": "<path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\"/><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\"/><path d=\"M12 17.5v-11\"/>", "card": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"2\"/><line x1=\"2\" x2=\"22\" y1=\"10\" y2=\"10\"/>", "pig": "<path d=\"M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z\"/><path d=\"M2 9v1c0 1.1.9 2 2 2h1\"/><path d=\"M16 11h.01\"/>", "chart": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>", "set": "<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/><line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/><line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/><line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/><line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/><line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/><line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/><line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/><line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "sync": "<path d=\"M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16\"/><path d=\"M16 16h5v5\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "stop": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>", "bulb": "<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\"/><path d=\"M9 18h6\"/><path d=\"M10 22h4\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "target": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/>", "left": "<path d=\"m15 18-6-6 6-6\"/>", "right": "<path d=\"m9 18 6-6-6-6\"/>", "down": "<path d=\"m6 9 6 6 6-6\"/>", "up": "<path d=\"m18 15-6-6-6 6\"/>"};
+const ICN={"home": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "rec": "<path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\"/><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\"/><path d=\"M12 17.5v-11\"/>", "card": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"2\"/><line x1=\"2\" x2=\"22\" y1=\"10\" y2=\"10\"/>", "pig": "<path d=\"M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z\"/><path d=\"M2 9v1c0 1.1.9 2 2 2h1\"/><path d=\"M16 11h.01\"/>", "chart": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>", "set": "<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/><line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/><line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/><line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/><line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/><line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/><line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/><line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/><line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/>", "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "sync": "<path d=\"M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16\"/><path d=\"M16 16h5v5\"/>", "alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "stop": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>", "bulb": "<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\"/><path d=\"M9 18h6\"/><path d=\"M10 22h4\"/>", "ok": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "target": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/>", "left": "<path d=\"m15 18-6-6 6-6\"/>", "right": "<path d=\"m9 18 6-6-6-6\"/>", "down": "<path d=\"m6 9 6 6 6-6\"/>", "up": "<path d=\"m18 15-6-6-6 6\"/>"};
 const I=(k,c)=>'<svg class="ic'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+ICN[k]+'</svg>';
 const KEY='cf_app_v1';
 const CATS={I:[],G:[]};
@@ -310,7 +291,6 @@ function gsMsg(){
     if(c==='nokey')return 'Falta definir la clave dentro del script (CLAVE).';
     if(c==='auth')return 'La clave no coincide con la del script.';
     if(c==='big')return 'Hay más de 990 movimientos; la hoja se queda corta.';
-    if(c==='lento')return 'Tu hoja tardó demasiado en responder. Mientras tanto ves lo último guardado en este teléfono. Toca Reintentar.';
     if(c==='net')return 'Sin conexión o la URL no responde. Se reintenta al volver la conexión.';
     if(c==='nontfy')return 'Error del script ('+c+').';
     if(c==='vacio')return 'Tu hoja tiene datos y aquí no hay ninguno: no se borró nada. Toca Reintentar para cargarlos.';
@@ -320,21 +300,15 @@ function gsMsg(){
 function gsPaint(){const e=$('#gsst');if(e)e.textContent=gsMsg();const b=$('#gsbar');if(b)b.outerHTML=gsBar()}
 // Indicador visible en todas las pestañas: en verde si está al día, en rojo si falló.
 function gsBar(){if(!gs.on)return '<div id="gsbar"></div>';
-  if(gs.status==='err'&&!gs.busy)return `<div id="gsbar" class="gsbar bad" role="alert"><span>${I('alert')}No se pudo sincronizar con tu hoja: ${esc(gsMsg())}</span><button class="pill" data-a="gsnow">Reintentar</button></div>`;
+  if(gs.status==='err')return `<div id="gsbar" class="gsbar bad" role="alert"><span>${I('alert')}No se pudo sincronizar con tu hoja: ${esc(gsMsg())}</span><button class="pill" data-a="gsnow">Reintentar</button></div>`;
   return `<div id="gsbar" class="gsbar"><span>${gs.busy?I('sync')+'Sincronizando con tu hoja…':gs.status==='ok'?I('cloud')+'Hoja al día · '+new Date(gs.at).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'}):I('cloud')+'Pendiente de sincronizar'}</span></div>`}
 // Cada registro, pago o cambio se envía casi al instante (300 ms para juntar cambios seguidos).
 function gsKick(){if(!gs.on)return;gs.dirty=true;gsPend(true);clearTimeout(gsT);gsT=setTimeout(gsRun,300)}
-// Nunca se queda esperando para siempre: si tu hoja no responde en GS_MAX ms, se corta y se reintenta.
-const GS_MAX=window.GS_MAX_TEST||20000;
 async function gsPost(payload){
-  let j,tm;const ac=typeof AbortController==='function'?new AbortController():null;
-  const call=(async()=>{let r;
-    try{r=await fetch(gs.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:gs.token,...payload}),keepalive:payload.action!=='load',redirect:'follow',signal:ac?ac.signal:undefined})}
-    catch(e){throw {code:'net'}}
-    try{return await r.json()}catch(e){throw {code:'net'}}})();
-  const limit=new Promise((_,rej)=>{tm=setTimeout(()=>{if(ac)ac.abort();rej({code:'lento'})},GS_MAX)});
-  call.catch(()=>{}); // si se cortó por tiempo, su error ya no importa
-  try{j=await Promise.race([call,limit])}finally{clearTimeout(tm)}
+  let r;
+  try{r=await fetch(gs.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:gs.token,...payload}),keepalive:true,redirect:'follow'})}
+  catch(e){throw {code:'net'}}
+  let j;try{j=await r.json()}catch(e){throw {code:'net'}}
   if(!j||!j.ok)throw {code:(j&&j.error)||'error'};
   return j;
 }
@@ -368,7 +342,7 @@ async function gsRun(){
     let rts=-1;
     if(!gs.legacy){
       try{const r=await gsPost({action:'load'});rts=+r.ts||0;
-        if(r.state&&(rts>st.ts||(rts!==st.ts&&!gsHasPend()))){gsApply(r.state,rts);pulled=true} // la hoja es la fuente principal
+        if(r.state&&rts>st.ts){gsApply(r.state,rts);pulled=true}
         else if(!r.state&&Array.isArray(r.rows)&&r.rows.length&&!gsHasData()){gsFromRows(r);rts=0;gs.rebuilt=true}}
       catch(e){if(e&&e.code==='accion')gs.legacy=true;else throw e}
     }
@@ -383,8 +357,7 @@ async function gsRun(){
     }
     gs.status='ok';gs.at=Date.now();gs.err='';if(!gs.dirty)gsPend(false);
     try{localStorage.setItem('cf_gs_at',String(gs.tried))}catch(e){}
-  }catch(e){gs.status='err';gs.err=(e&&e.code)||'error';if(gs.err==='lento'&&!gs.retried){gs.retried=true;setTimeout(()=>{if(gs.status==='err')gsRun()},3000)}}
-  if(gs.status==='ok')gs.retried=false;
+  }catch(e){gs.status='err';gs.err=(e&&e.code)||'error'}
   gs.busy=false;gsLoaderOff();
   if((pulled||gs.rebuilt)&&typeof render==='function'){gs.rebuilt=false;render()}else gsPaint();
   if(gs.dirty){gs.dirty=false;gsKick()}
@@ -393,8 +366,8 @@ async function gsRun(){
 let gsLT=null;
 function gsLoaderOff(){clearTimeout(gsLT);gsLT=null;const o=document.getElementById('gsload');if(o)o.remove()}
 function gsLoadNow(){if(!gs.on)return;clearTimeout(gsLT);
-  gsLT=setTimeout(()=>{if(!gs.busy||document.getElementById('gsload')||gsHasData()||gs.noLoader)return;const o=document.createElement('div');o.id='gsload';o.setAttribute('role','status');
-    o.innerHTML='<div class="gsl"><button class="gsx" data-a="gslx" aria-label="Cerrar y sincronizar después">'+I('x')+'</button><span class="spin"></span><b>Cargando tus datos desde tu hoja…</b><span class="mut">Esto puede tardar unos segundos. Puedes cerrar con la x y sincronizar después con «Reintentar» o en Ajustes › Sincronizar ahora.</span></div>';document.body.appendChild(o)},2000);
+  gsLT=setTimeout(()=>{if(!gs.busy||document.getElementById('gsload'))return;const o=document.createElement('div');o.id='gsload';o.setAttribute('role','status');
+    o.innerHTML='<div class="gsl"><span class="spin"></span><b>Cargando tus datos desde tu hoja…</b><span class="mut">Esto puede tardar unos segundos.</span></div>';document.body.appendChild(o)},2000);
   return gs.busy?Promise.resolve():gsRun()}
 async function gsToggle(){
   if(gs.on){gs.on=false;gs.status='off';gsSave();return}
@@ -454,9 +427,6 @@ const sum=(a,t)=>a.filter(v=>v.t===t).reduce((s,v)=>s+v.m,0);
 const saldoReal=()=>st.cfg.s0+st.mov.filter(v=>v.s==='R').reduce((a,v)=>a+net(v),0);
 const cierre=ym=>st.cfg.s0+st.mov.filter(v=>v.d.slice(0,7)<=ym).reduce((a,v)=>a+net(v),0);
 // real=true: solo lo que ya ocurrió (estado Real). Es la base de todo el análisis.
-// Saldo a una fecha: saldo inicial + ingresos − gastos hasta ese día. El mes siempre se cuenta desde el día 01.
-function saldoAl(d){const hasta=st.mov.filter(v=>v.d<=d),ym=d.slice(0,7),ms=hasta.filter(v=>v.d.slice(0,7)===ym),R=a=>a.filter(v=>v.s==='R');
-  return {real:st.cfg.s0+R(hasta).reduce((a,v)=>a+net(v),0),proy:st.cfg.s0+hasta.reduce((a,v)=>a+net(v),0),ini:ym+'-01',ing:sum(ms,'I'),gas:sum(ms,'G'),ingR:sum(R(ms),'I'),gasR:sum(R(ms),'G')}}
 function mes(ym,real){const ms=inM(ym).filter(v=>!real||v.s==='R'),g=k=>ms.filter(v=>v.t==='G'&&(GRP[v.c]||'D')===k).reduce((s,v)=>s+v.m,0),c=k=>ms.filter(v=>v.t==='G'&&v.c===k).reduce((s,v)=>s+v.m,0);
   return {ms,ing:sum(ms,'I'),gas:sum(ms,'G'),N:g('N'),D:g('D'),A:g('A'),deu:c('Deudas'),aho:c('Ahorro'),c}}
 function debtRows(){const G={};st.mov.filter(v=>v.c==='Deudas').forEach(v=>{const k=v.g||('x'+v.id);(G[k]=G[k]||{k:v.n||v.x,g:v.g,it:[]}).it.push(v)});
@@ -498,7 +468,7 @@ const ui={tab:'home',mes:todayS().slice(0,7),filt:'all',sheet:false,arm:null,f:n
 ui.av=avisos().length>0;
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
-function head(){const n=avisos().length;const d=new Date();return (ui.vd?`<div class="scn" role="status"><span>${I('cal')}Escenario al <b>${fd(ui.vd)}</b>: lo planeado hasta ese día se ve como pagado. Tus datos no cambian.</span><button class="pill" data-a="vdx">Volver a hoy</button></div>`:'')+`<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;flex-direction:column;gap:8px"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell" data-a="cal" aria-label="Ver saldo a una fecha">${I('cal')}</button></div></div>`+gsBar()}
+function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;gap:8px"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1" aria-label="Mes anterior">${I('left')}</button><span>${ml(ym)}</span><button data-a="mes" data-v="1" aria-label="Mes siguiente">${I('right')}</button></div>`}
 
 // Libre para gastar: se calcula solo con el saldo real de hoy. Los pagos e ingresos planificados
@@ -522,8 +492,8 @@ function home(){
   const dim=new Date(+cm.slice(0,4),+cm.slice(5),0).getDate(),left=dim-new Date().getDate()+1;
   const pi=MP.ing-M.ing,pg=MP.gas-M.gas,pend=x=>x>.005?`<span class="mut" style="display:block;font-size:10.5px;margin-top:2px">+${money(x)} pendiente</span>`:'';
   const up=st.mov.filter(v=>v.t==='G'&&CUOTAS.includes(v.c)&&v.s==='P'&&v.d.slice(0,7)<=cm).sort((a,b)=>a.d<b.d?-1:1).slice(0,10);
-  return head()+(st.mov.length?'':onb())+`${ui.vd?`<div class="card hero"><small>Saldo al ${fd(ui.vd)} · con lo planeado hasta ese día</small><div class="big">${money(saldoAl(ui.vd).proy)}</div><small>Saldo real hoy: <b>${money(sr)}</b></small><div style="display:flex;gap:8px;margin-top:10px;position:relative;z-index:1"><button class="pill vdb" data-a="cal">${I('cal')}Cambiar fecha</button><button class="pill vdb" data-a="vdx">Volver a hoy</button></div></div>`:`<div class="card hero"><small>Saldo real hoy</small><div class="big">${money(sr)}</div><small>Proyectado a fin de ${ml(ym)}, si se cumple lo planeado: <b>${money(cierre(ym))}</b></small></div>`}
-  ${ui.vd?'':libreCard()}
+  return head()+(st.mov.length?'':onb())+`<div class="card hero"><small>Saldo real hoy</small><div class="big">${money(sr)}</div><small>Proyectado a fin de ${ml(ym)}, si se cumple lo planeado: <b>${money(cierre(ym))}</b></small></div>
+  ${libreCard()}
   ${nav(ym)}
   <div class="grid3"><div class="tile"><span class="mut">Ingresos</span><b class="pos">${money(M.ing)}</b>${pend(pi)}</div><div class="tile"><span class="mut">Gastos</span><b class="neg">${money(M.gas)}</b>${pend(pg)}</div><div class="tile"><span class="mut">Neto real</span><b class="${n<0?'neg':'pos'}">${money(n)}</b></div></div>
   <div class="mut" style="margin:6px 2px 0;font-size:11px">Montos ya ocurridos (Real). Lo pendiente se suma cuando lo marcas como pagado o cobrado.</div>
@@ -547,7 +517,7 @@ function movs(){
   const l=st.mov.filter(v=>(ui.filt==='all'||v.s===ui.filt)&&(ui.allm||v.d.slice(0,7)===ui.mes)).sort((a,b)=>{const ma=a.d.slice(0,7),mb=b.d.slice(0,7);if(ma!==mb)return ma<mb?1:-1;return a.d<b.d?-1:a.d>b.d?1:a.id-b.id}); // meses del más reciente al más antiguo; dentro del mes, del día 1 al último (mismo día: en el orden en que los registraste)
   let h=head()+(ui.allm?'':nav(ui.mes))+'<div class="chips one">'+[['all','Todos'],['P','Planeados'],['R','Reales']].map(([k,t])=>`<button class="chip ${ui.filt===k?'on':''}" data-a="filt" data-v="${k}">${t}</button>`).join('')+`<button class="chip ${ui.allm?'on':''}" data-a="allm">Todos los meses</button></div>`,last='';
   l.forEach(v=>{const ym=v.d.slice(0,7);if(ym!==last){if(last)h+='</div>';h+=`<h2>${cap(ml(ym))}</h2><div class="card">`;last=ym}
-    h+=`<div class="item due"><span class="dt"><b>${+v.d.slice(8)}</b>${MES[+v.d.slice(5,7)-1]}</span><div class="dueb"><div class="row"><div>${esc(v.x)}<div class="mut">${esc(v.c)}${v.a&&gname(v.a)?' → '+esc(gname(v.a)):''} · ${fd(v.d)}${v.u?' · US$ '+v.u.toFixed(2)+' (TC '+v.r+')':''}</div></div><b class="${v.t==='I'?'pos':'neg'}">${v.t==='I'?'+':'-'}${money(v.m)}</b></div><div class="acts"><button class="pill ${v.s==='R'?'r':''}" data-a="tog" data-v="${v.id}">${v.sim?(v.t==='I'?'Cobrado':'Pagado')+' · escenario':v.s==='R'?'Real':'Planeado · Marcar real'}</button><button class="pill" data-a="medit" data-v="${v.id}">Editar</button><button class="lnk" data-a="del" data-v="${v.id}">${ui.arm===v.id?'¿Seguro? Toca otra vez':(v.ab?'Eliminar abono':'Eliminar')}</button>${v.g&&cnt(v.g)>1?` <button class="lnk" data-a="dels" data-v="${v.g}">${ui.arm==='s'+v.g?'¿Seguro? Toca otra vez':'Eliminar serie ('+cnt(v.g)+')'}</button>`:''}</div></div></div>`});
+    h+=`<div class="item due"><span class="dt"><b>${+v.d.slice(8)}</b>${MES[+v.d.slice(5,7)-1]}</span><div class="dueb"><div class="row"><div>${esc(v.x)}<div class="mut">${esc(v.c)}${v.a&&gname(v.a)?' → '+esc(gname(v.a)):''} · ${fd(v.d)}${v.u?' · US$ '+v.u.toFixed(2)+' (TC '+v.r+')':''}</div></div><b class="${v.t==='I'?'pos':'neg'}">${v.t==='I'?'+':'-'}${money(v.m)}</b></div><div class="row" style="margin-top:7px"><button class="pill ${v.s==='R'?'r':''}" data-a="tog" data-v="${v.id}">${v.s==='R'?'Real':'Planeado · marcar real'}</button><span><button class="pill" data-a="medit" data-v="${v.id}">Editar</button> <button class="lnk" data-a="del" data-v="${v.id}">${ui.arm===v.id?'¿Seguro? Toca otra vez':(v.ab?'Eliminar abono':'Eliminar')}</button>${v.g&&cnt(v.g)>1?` <button class="lnk" data-a="dels" data-v="${v.g}">${ui.arm==='s'+v.g?'¿Seguro? Toca otra vez':'Eliminar serie ('+cnt(v.g)+')'}</button>`:''}</span></div></div></div>`});
   if(last)h+='</div>';
   if(!l.length)h+='<div class="card"><span class="mut">'+(st.mov.length?'No hay movimientos con este filtro.':'Aún no hay movimientos. Usa el botón + para agregar ingresos, gastos o cuotas.')+'</span></div>';
   return h+`<button class="lnk" data-a="reset">${ui.arm==='reset'?'¿Seguro? Toca otra vez para borrar todo':'Borrar todos mis datos'}</button><div class="mut">Tus datos se guardan solo en este dispositivo${gs.on?' y se copian a tu hoja de Google':''}.</div>`;
@@ -566,7 +536,7 @@ function mant(){
   return head()+`<h1 style="font-size:18px;margin:0 0 10px">Mantenimiento</h1>
   <div class="card"><div class="row"><span class="mut">Presupuesto mensual de gastos</span><b>${money(sumG)}</b></div><div class="row" style="margin-top:6px"><span class="mut">Metas mensuales de ingreso</span><b>${money(sumI)}</b></div>${sumI>0&&sumG>sumI?'<div class="mut neg" style="margin-top:6px">Tus presupuestos superan tus metas de ingreso.</div>':''}</div>
   <div class="seg"><button class="${T==='G'?'on':''}" data-a="mt" data-v="G">Gastos</button><button class="${T==='I'?'on':''}" data-a="mt" data-v="I">Ingresos</button></div>
-  <h2>Categorías de ${T==='G'?'gasto':'ingreso'}</h2><div class="card">${list.map(c=>`<div class="item row cat"><div><b>${esc(c.n)}</b>${SYS.includes(c.n)?' <span class="mut">· fija</span>':''}<div class="mut">${T==='G'?GL[c.g]+(c.u?' · US$':'')+' · ':''}${LIM[c.n]?(T==='G'?'Presupuesto ':'Meta ')+money(LIM[c.n])+' al mes':'Sin presupuesto'}</div></div><span><button class="pill" data-a="cedit" data-v="${esc(c.n)}">Editar</button>${SYS.includes(c.n)?'':` <button class="pill del" data-a="cdl" data-v="${esc(c.n)}">${ui.arm==='cl:'+c.n?'¿Seguro?':'Eliminar'}</button>`}</span></div>`).join('')}</div>
+  <h2>Categorías de ${T==='G'?'gasto':'ingreso'}</h2><div class="card">${list.map(c=>`<div class="item row"><div><b>${esc(c.n)}</b>${SYS.includes(c.n)?' <span class="mut">· fija</span>':''}<div class="mut">${T==='G'?GL[c.g]+(c.u?' · US$':'')+' · ':''}${LIM[c.n]?(T==='G'?'Presupuesto ':'Meta ')+money(LIM[c.n])+' al mes':'Sin presupuesto'}</div></div><span><button class="pill" data-a="cedit" data-v="${esc(c.n)}">Editar</button>${SYS.includes(c.n)?'':` <button class="pill del" data-a="cdl" data-v="${esc(c.n)}">${ui.arm==='cl:'+c.n?'¿Seguro?':'Eliminar'}</button>`}</span></div>`).join('')}</div>
   <button class="pri" data-a="cnew">+ Nueva categoría de ${T==='G'?'gasto':'ingreso'}</button>
   <h2>Ajustes generales</h2><div class="card"><div class="row"><span>Saldo inicial</span><b>${money(st.cfg.s0)}</b></div><div class="row" style="margin-top:6px"><span>Tipo de cambio US$ 1</span><b>S/ ${st.cfg.fx.r}</b></div><div class="mut">Actualizado el ${fd(st.cfg.fx.d)}</div><button class="pill" style="margin-top:10px" data-a="set">Editar ajustes</button></div>
   <h2>Excel, Google Sheets y avisos</h2><div class="card"><div class="row"><span>Sincronizar con Google Sheets</span><b>${gs.on?'Activada':'Apagada'}</b></div><div class="mut" id="gsst" style="margin:6px 0">${esc(gsMsg())}</div><div class="mut" style="font-size:12px">Un solo sentido: lo que registras aquí se copia a la hoja "Movimientos". Lo que cambies directo en la hoja se sobrescribe en la próxima sincronización.</div><input class="cfi" id="gsu" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="URL del script (termina en /exec)" value="${esc(gs.url)}"><input class="cfi" id="gst" type="password" autocomplete="off" placeholder="Clave del script" value="${esc(gs.token)}"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pill" data-a="gstog">${gs.on?'Desactivar':'Activar'}</button>${gs.on?'<button class="pill" data-a="gsnow">Sincronizar ahora</button>':''}<button class="pill" data-a="gsping">Probar aviso</button><button class="pill" data-a="xport">Exportar a Excel</button></div>${gsPing?'<div class="mut" style="margin-top:8px">'+esc(gsPing)+'</div>':''}${xpMsg?'<div class="mut" style="margin-top:8px">'+esc(xpMsg)+'</div>':''}</div>
@@ -662,17 +632,7 @@ function cmpChart(ym){const cm=todayS().slice(0,7),ms=[-1,0,1,2,3,4].map(k=>addM
   const ti=D.reduce((a,d)=>a+d[1],0),tg=D.reduce((a,d)=>a+d[2],0);
   return `<div class="card" role="img" aria-label="Ingresos frente a gastos por mes"><div class="cmp">${D.map(([m,i,g])=>`<div class="m ${m===ym?'sel':''}"><div class="c"><i title="Ingresos ${money(i)}" style="height:${i/mx*100}%;background:var(--ok)"></i><i title="Gastos ${money(g)}" style="height:${g/mx*100}%;background:var(--bad)"></i></div>${MES[+m.slice(5)-1]}</div>`).join('')}</div>
   <div class="mut" style="margin-top:8px"><span class="legend" style="display:inline-flex"><span style="--k:var(--ok)">Ingresos ${money(ti)}</span><span style="--k:var(--bad)">Gastos ${money(tg)}</span></span></div><div class="mut" style="margin-top:4px">Mes anterior y los próximos 4, neto ${money(ti-tg)}. Hasta este mes es real, los siguientes son lo planeado.</div></div>`}
-function calRes(d){const S=saldoAl(d),n=S.ing-S.gas; // asume que todo lo planeado hasta ese día ya se pagó o cobró
-  return `<div class="cal">
-  <div class="row"><span>Saldo al ${fd(d)}<span class="mut" style="display:block;font-size:11.5px">Asumiendo que se cumplió todo lo planeado hasta ese día</span></span><b class="${S.proy<0?'neg':''}">${money(S.proy)}</b></div>
-  <div class="row" style="display:block"><span>Del ${fd(S.ini)} al ${fd(d)}: Ingresos − Gastos</span><div class="mut" style="margin-top:6px">${money(S.ing)} − ${money(S.gas)} = <b class="${n<0?'neg':'pos'}" style="font-size:14px">${money(n)}</b></div></div>
-  </div><div class="mut" style="margin-top:8px;font-size:11.5px">Saldo inicial ${money(st.cfg.s0)} + ingresos − gastos (reales y planeados) hasta el ${fd(d)}. Cada mes empieza el día 01.</div>`}
-function calSheet(){return `<div class="ov" data-a="calx"></div><div class="sh"><h3>Saldo a una fecha</h3>
-  <span class="lb">Elige el día</span><input id="cald" type="date" value="${esc(ui.cal)}">
-  <div id="calr">${calRes(ui.cal)}</div>
-  <button class="pri" data-a="calok">Ver este saldo en Inicio</button></div>`}
 function sheet(){
-  if(ui.cal&&!ui.av)return calSheet();
   if(ui.pp&&!ui.av)return ppSheet();
   if(ui.me&&!ui.av)return medSheet();
   if(ui.de&&!ui.av)return debSheet();
@@ -713,17 +673,12 @@ function sheet(){
   <div id="err"></div><button class="pri" data-a="save">Guardar</button></div>`;
 }
 
-// Escenario del calendario: lo planeado hasta la fecha elegida se muestra como ya pagado/cobrado,
-// solo en pantalla. Tus datos reales (y tu hoja) no cambian.
-const simId=id=>{if(!ui.vd)return false;const v=st.mov.find(x=>String(x.id)===String(id));return !!(v&&v.s==='P'&&v.d<=ui.vd)};
 function render(){
-  const real=st.mov;if(ui.vd)st.mov=real.map(v=>v.s==='P'&&v.d<=ui.vd?{...v,s:'R',sim:true}:v);
-  let body;try{body={home,plan,mov:movs,debt:debts,mant,sav:ahorros}[ui.tab]()}finally{st.mov=real}
+  const body={home,plan,mov:movs,debt:debts,mant,sav:ahorros}[ui.tab]();
   const T=[['home',I('home'),'Inicio'],['mov',I('rec'),'Movim.'],['debt',I('card'),'Deudas'],null,['sav',I('pig'),'Ahorros'],['plan',I('chart'),'Plan'],['mant',I('set'),'Ajustes']];
   const o=$('.sh'),sc=o?o.scrollTop:0;
   $('#app').innerHTML=body+'<div class="tabs"><div>'+T.map(t=>t?`<button class="${ui.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`:'<button class="plus" data-a="open" data-v="G" aria-label="Agregar movimiento">'+I('plus')+'</button>').join('')+'</div></div>'+sheet()+askHtml();
   const n=$('.sh');if(n&&sc)n.scrollTop=sc;
-  if(ui.top){ui.top=false;window.scrollTo(0,0)} // al cambiar de sección se empieza siempre desde arriba
   flashNew();
 }
 // Pequeña actualización visual: al volver a Movimientos tras registrar o cambiar la fecha de un movimiento, la lista se reordena por fecha y lo nuevo se resalta un momento.
@@ -740,13 +695,7 @@ function tipGasto(){const L=libre(),o=document.getElementById('tip');if(o)o.remo
 function openSheet(t){ui.av=false;ui.sheet=true;ui.f={t:t==='I'?'I':'G',m:'',c:t==='I'?(CATS.I[0]||'Otros ingresos'):t==='A'?'Ahorro':'Otros',x:'',d:todayS(),s:'R',r:'1',n:'6',c0:'1',ct:'12',a:'',cur:'PEN',dm:'C'}}
 function act(a,v){const v0=v;
   if(a!=='del'&&a!=='reset'&&a!=='dels'&&a!=='cdel'&&a!=='gdel'&&a!=='cdl'&&a!=='mdel'&&a!=='ddel'&&a!=='abdel')ui.arm=null;
-  if((a==='tog'||a==='askyes'||a==='ppo'||a==='medit'||a==='del')&&simId(v)){render();return} // en el escenario no se cambia nada real
-  if(a==='tab'){if(ui.tab!==v)ui.top=true;ui.tab=v}
-  else if(a==='cal')ui.cal=ui.vd||todayS();
-  else if(a==='calok'){ui.vd=ui.cal===todayS()?null:ui.cal;if(ui.vd)ui.mes=ui.vd.slice(0,7);else ui.mes=todayS().slice(0,7);ui.cal=null;if(ui.tab!=='home')ui.top=true;ui.tab='home'}
-  else if(a==='vdx'){ui.vd=null;ui.mes=todayS().slice(0,7)}
-  else if(a==='calx')ui.cal=null;
-  else if(a==='gslx'){gsLoaderOff();gs.noLoader=true}
+  if(a==='tab')ui.tab=v;
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
   else if(a==='filt')ui.filt=v;
   else if(a==='av')ui.av=true;
@@ -759,7 +708,7 @@ function act(a,v){const v0=v;
   else if(a==='rep')ui.f.r=v;
   else if(a==='cur')ui.f.cur=v;
   else if(a==='dm')ui.f.dm=v;
-  else if(a==='mant'){if(ui.tab!=='mant')ui.top=true;ui.tab='mant'}
+  else if(a==='mant')ui.tab='mant';
   else if(a==='gstog'){gsToggle().then(()=>render());}
   else if(a==='gsnow'){gsRun().then(()=>render());}
   else if(a==='gsping'){gsPing='Enviando…';gsTest().then(()=>render());}
@@ -837,7 +786,6 @@ function act(a,v){const v0=v;
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t)act(t.dataset.a,t.dataset.v)});
 document.addEventListener('input',e=>{const t=e.target,i=t.id;
   if(i==='gsu'||i==='gst'){gs[i==='gsu'?'url':'token']=t.value.trim();gsSave();return}
-  if(ui.cal&&i==='cald'){if(/^\d{4}-\d{2}-\d{2}$/.test(t.value)){ui.cal=t.value;const r=$('#calr');if(r)r.innerHTML=calRes(ui.cal)}return}
   if(ui.pp&&i==='epp'){ui.pp.m=t.value;return}
   if(ui.me&&(i==='emm'||i==='emx'||i==='emd')){ui.me[{emm:'m',emx:'x',emd:'d'}[i]]=t.value;return}
   if(ui.de&&(i==='edn'||i==='edm')){ui.de[i==='edn'?'n':'m']=t.value;return}
