@@ -487,7 +487,7 @@ const ui={tab:'home',mes:todayS().slice(0,7),filt:'all',sheet:false,arm:null,f:n
 ui.av=avisos().length>0;
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
-function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;gap:8px"><button class="bell" data-a="cal" aria-label="Ver saldo a una fecha">${I('cal')}</button><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button></div></div>`+gsBar()}
+function head(){const n=avisos().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small></div><div style="display:flex;flex-direction:column;gap:8px"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell" data-a="cal" aria-label="Ver saldo a una fecha">${I('cal')}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1" aria-label="Mes anterior">${I('left')}</button><span>${ml(ym)}</span><button data-a="mes" data-v="1" aria-label="Mes siguiente">${I('right')}</button></div>`}
 
 // Libre para gastar: se calcula solo con el saldo real de hoy. Los pagos e ingresos planificados
@@ -651,12 +651,11 @@ function cmpChart(ym){const cm=todayS().slice(0,7),ms=[-1,0,1,2,3,4].map(k=>addM
   const ti=D.reduce((a,d)=>a+d[1],0),tg=D.reduce((a,d)=>a+d[2],0);
   return `<div class="card" role="img" aria-label="Ingresos frente a gastos por mes"><div class="cmp">${D.map(([m,i,g])=>`<div class="m ${m===ym?'sel':''}"><div class="c"><i title="Ingresos ${money(i)}" style="height:${i/mx*100}%;background:var(--ok)"></i><i title="Gastos ${money(g)}" style="height:${g/mx*100}%;background:var(--bad)"></i></div>${MES[+m.slice(5)-1]}</div>`).join('')}</div>
   <div class="mut" style="margin-top:8px"><span class="legend" style="display:inline-flex"><span style="--k:var(--ok)">Ingresos ${money(ti)}</span><span style="--k:var(--bad)">Gastos ${money(tg)}</span></span></div><div class="mut" style="margin-top:4px">Mes anterior y los próximos 4, neto ${money(ti-tg)}. Hasta este mes es real, los siguientes son lo planeado.</div></div>`}
-function calRes(d){const S=saldoAl(d),n=S.ing-S.gas,nr=S.ingR-S.gasR,fut=d>todayS();
+function calRes(d){const S=saldoAl(d),n=S.ing-S.gas; // asume que todo lo planeado hasta ese día ya se pagó o cobró
   return `<div class="cal">
-  <div class="row"><span>${fut?'Saldo proyectado':'Saldo'} al ${fd(d)}<span class="mut" style="display:block;font-size:11.5px">${fut?'Si se cumple todo lo planeado hasta ese día':'Contando también lo planeado hasta ese día'}</span></span><b class="${S.proy<0?'neg':''}">${money(S.proy)}</b></div>
-  <div class="row"><span>Solo lo ya ocurrido (Real)<span class="mut" style="display:block;font-size:11.5px">Movimientos marcados como Real hasta ese día</span></span><b class="${S.real<0?'neg':''}">${money(S.real)}</b></div>
-  <div class="row" style="display:block"><span>Del ${fd(S.ini)} al ${fd(d)}: Ingresos − Gastos</span><div class="mut" style="margin-top:6px">${money(S.ing)} − ${money(S.gas)} = <b class="${n<0?'neg':'pos'}" style="font-size:14px">${money(n)}</b></div>${Math.abs(n-nr)>.005?`<div class="mut" style="font-size:11.5px;margin-top:2px">Solo Real: ${money(S.ingR)} − ${money(S.gasR)} = ${money(nr)}</div>`:''}</div>
-  </div><div class="mut" style="margin-top:8px;font-size:11.5px">Saldo inicial ${money(st.cfg.s0)} + ingresos − gastos hasta el ${fd(d)}. Cada mes empieza el día 01.</div>`}
+  <div class="row"><span>Saldo al ${fd(d)}<span class="mut" style="display:block;font-size:11.5px">Asumiendo que se cumplió todo lo planeado hasta ese día</span></span><b class="${S.proy<0?'neg':''}">${money(S.proy)}</b></div>
+  <div class="row" style="display:block"><span>Del ${fd(S.ini)} al ${fd(d)}: Ingresos − Gastos</span><div class="mut" style="margin-top:6px">${money(S.ing)} − ${money(S.gas)} = <b class="${n<0?'neg':'pos'}" style="font-size:14px">${money(n)}</b></div></div>
+  </div><div class="mut" style="margin-top:8px;font-size:11.5px">Saldo inicial ${money(st.cfg.s0)} + ingresos − gastos (reales y planeados) hasta el ${fd(d)}. Cada mes empieza el día 01.</div>`}
 function calSheet(){return `<div class="ov" data-a="calx"></div><div class="sh"><h3>Saldo a una fecha</h3>
   <span class="lb">Elige el día</span><input id="cald" type="date" value="${esc(ui.cal)}">
   <div id="calr">${calRes(ui.cal)}</div>

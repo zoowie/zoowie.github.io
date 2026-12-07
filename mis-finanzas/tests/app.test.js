@@ -656,11 +656,14 @@ test('botón calendario: saldo a la fecha elegida y mes desde el día 01', async
   assert.strictEqual(await page.inputValue('#cald'), '2026-12-07');
   let txt = await page.textContent('#calr');
   assert.match(txt, /S\/ 1,400\.00/, 'saldo hoy = 1000 + 500 − 100');
+  const [bell, cal] = await Promise.all([page.locator('[data-a="av"]').boundingBox(), page.locator('[data-a="cal"]').boundingBox()]);
+  assert.ok(cal.y > bell.y + bell.height - 1 && Math.abs(cal.x - bell.x) < 2, 'el calendario está debajo de la campana');
   assert.match(txt, /Del 01\/12\/2026 al 07\/12\/2026/);
   assert.match(txt, /S\/ 0\.00 − S\/ 100\.00 = -S\/ 100\.00/);
   await page.fill('#cald', '2026-12-31');
   txt = await page.textContent('#calr');
-  assert.match(txt, /Saldo proyectado al 31\/12\/2026/);
+  assert.match(txt, /Saldo al 31\/12\/2026/);
+  assert.match(txt, /Asumiendo que se cumplió todo lo planeado/);
   assert.match(txt, /S\/ 3,100\.00/, 'proyectado = 1400 + 2000 − 300');
   assert.match(txt, /S\/ 2,000\.00 − S\/ 400\.00 = S\/ 1,600\.00/);
   await page.fill('#cald', '2026-11-30');
