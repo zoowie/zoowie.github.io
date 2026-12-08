@@ -729,7 +729,12 @@ function instalarTelegram() {
 const PEND_HOJA = '_pend';
 const PEND_COLS = ['ID', 'Origen', 'Tipo', 'Monto', 'Moneda', 'Fecha', 'Hora', 'Detalle', 'Categoría', 'Propio', 'Creado'];
 const PEND_DIAS = 60;                      // se guardan 60 días
-const CORREO_REMITENTES = ['notificaciones@yape.pe', 'servicioalcliente@netinterbank.com.pe', 'notificaciones@notificacionesbcp.com.pe'];
+// Se leen todos los correos de estos bancos; solo se toman los que indican una salida de dinero.
+const CORREO_REMITENTES = ['yape.pe', 'netinterbank.com.pe', 'interbank.pe', 'notificacionesbcp.com.pe', 'bcp.com.pe', 'viabcp.com'];
+// Correos que no son una salida aunque traigan un monto (rechazos, publicidad, claves, avisos de cuenta).
+const CORREO_NO_SALIDA = /rechaz|cambio de moneda|clave|c[oó]digo de verificaci|afiliaci|registro|fue creada|t[eé]rminos|estado de cuenta|informaci[oó]n de tu cr[eé]dito|comprobante electr[oó]nico|te yapearon|recibiste|abono|dep[oó]sito recibido|promoci|descubre|beneficio|gana|sorteo|fraude/i;
+// Palabras que indican que salió dinero.
+const CORREO_SALIDA = /realizaste|acabas de yapear|pago exitoso|tu pago en|constancia de (pago|transferencia|yapeo|plin|operaci|retiro|env[ií]o)|transferiste|enviaste|pagaste|consumo|retiro|disposici[oó]n de efectivo|pago de servicio|pago de tarjeta|debitamos|cargo/i;
 const HORAS_INGRESOS = [15, 21];           // Telegram pregunta por tus ingresos a estas horas (Lima)
 const GEMINI_MODELO_POR_DEFECTO = 'gemini-2.5-flash-lite';
 const MESES_ES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, set: 9, sep: 9, oct: 10, nov: 11, dic: 12 };
@@ -820,6 +825,27 @@ function esPropio(nombre) {
 }
 // Convierte un correo del banco en un movimiento detectado (o null si no es una salida de dinero).
 function leerCorreoBanco(de, asunto, cuerpo, msgId) {
+  const r = leerCorreoConocido(de, asunto, cuerpo, msgId);
+  if (r !== undefined) return r;
+  return leerCorreoGenerico(de, asunto, cuerpo, msgId);
+}
+// Otros correos de BCP, Yape o Interbank que indiquen una salida (transferencias, pagos de servicios, retiros...).
+function leerCorreoGenerico(de, asunto, cuerpo, msgId) {
+  de = String(de || '').toLowerCase(); asunto = String(asunto || '');
+  const banco = de.indexOf('yape.pe') >= 0 ? 'Yape' : de.indexOf('interbank') >= 0 ? 'Interbank' : de.indexOf('bcp') >= 0 ? 'BCP' : '';
+  if (!banco) return null;
+  const t = limpiarTexto(cuerpo), cab = asunto + ' ' + t.slice(0, 400);
+  if (CORREO_NO_SALIDA.test(asunto) || CORREO_NO_SALIDA.test(t.slice(0, 200)) || !CORREO_SALIDA.test(cab)) return null;
+  const f = leerFechaHora(t);
+  const mon = leerMonto(campo(t, 'Monto total') || campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || campo(t, 'Importe') || campo(t, 'Total') || campo(t, 'Monto') || t);
+  if (!mon || !(mon.m > 0) || !f) return null;
+  const dest = campo(t, 'Destinatario') || campo(t, 'Beneficiario') || campo(t, 'Nombre del Beneficiario');
+  const x = (campo(t, 'Comercio') || campo(t, 'Empresa') || campo(t, 'Servicio') || dest || asunto).replace(/\b\d{6,}\b/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const tipo = /transfer/i.test(cab) ? 'Transferencia ' + banco : /servicio/i.test(cab) ? 'Pago de servicio ' + banco : /retiro|efectivo/i.test(cab) ? 'Retiro ' + banco : banco;
+  return { id: 'c-' + msgId, o: tipo, t: 'G', m: mon.m, mo: mon.mo, d: f.d, h: f.h, x: x || tipo, c: '', p: !!dest && esPropio(dest) };
+}
+// Formatos conocidos. Devuelve undefined si no es uno de ellos (para probar el lector genérico).
+function leerCorreoConocido(de, asunto, cuerpo, msgId) {
   de = String(de || '').toLowerCase(); asunto = String(asunto || '');
   const t = limpiarTexto(cuerpo), f = leerFechaHora(t);
   let o = '', x = '', mon = null, propio = false;
@@ -834,24 +860,24 @@ function leerCorreoBanco(de, asunto, cuerpo, msgId) {
       const mm = /tu pago en\s+([\s\S]+?)\s+fue exitoso/i.exec(t);
       x = mm ? mm[1].replace(/\s+/g, ' ').trim() : 'Pago con Yape';
       mon = leerMonto(campo(t, 'Monto total') || t);
-    } else return null;
+    } else return undefined;
   } else if (de.indexOf('interbank') >= 0) {
-    if (/cambio de moneda/i.test(asunto)) return null;
+    if (CORREO_NO_SALIDA.test(asunto)) return null;
     if (/plin/i.test(asunto)) o = 'Plin';
     else if (/transferencia/i.test(asunto)) o = 'Transferencia Interbank';
-    else if (/constancia de pago/i.test(asunto)) o = 'Débito Interbank';
-    else return null;
-    mon = leerMonto(campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || t);
-    x = (campo(t, 'Comercio') || campo(t, 'Destinatario') || campo(t, 'Empresa')).replace(/\b\d{6,}\b/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+    else if (/constancia de pago/i.test(asunto)) o = /servicio/i.test(t) ? 'Pago de servicio Interbank' : 'Débito Interbank';
+    else if (/consumo|realizaste|constancia/i.test(asunto)) o = /cr[eé]dito/i.test(asunto + ' ' + t) ? 'Crédito Interbank' : 'Interbank';
+    else return undefined;
+    mon = leerMonto(campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || campo(t, 'Monto') || t);
+    x = (campo(t, 'Comercio') || campo(t, 'Destinatario') || campo(t, 'Empresa') || campo(t, 'Servicio')).replace(/\b\d{6,}\b/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
     propio = /plin|transferencia/i.test(o) && esPropio(campo(t, 'Destinatario'));
-  } else if (de.indexOf('bcp') >= 0) {
-    if (!/realizaste un consumo/i.test(t)) return null;
-    o = 'Débito BCP';
+  } else if (de.indexOf('bcp') >= 0 && /realizaste un consumo/i.test(t)) {
+    o = /cr[eé]dito/i.test(asunto + ' ' + t.slice(0, 300)) ? 'Crédito BCP' : 'Débito BCP';
     const mm = /consumo de\s+(?:S\/|US\$)\s*[\d,.]+\s+con tu\s+[^.]*?\s+en\s+(.+?)\.\s/i.exec(t);
     x = (campo(t, 'Empresa') || (mm ? mm[1] : '')).trim();
     mon = leerMonto(campo(t, 'Total del consumo') || t);
-  } else return null;
-  if (!mon || !(mon.m > 0) || !f) return null;
+  } else return undefined;
+  if (!mon || !(mon.m > 0) || !f) return undefined;
   return { id: 'c-' + msgId, o: o, t: 'G', m: mon.m, mo: mon.mo, d: f.d, h: f.h, x: x || o, c: '', p: propio };
 }
 function revisarCorreos() {

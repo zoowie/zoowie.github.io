@@ -50,6 +50,15 @@ const CORREOS = {
   debitoIbk: { de: 'servicioalcliente@netinterbank.com.pe', asunto: 'Constancia de Pago',
     cuerpo: '| Fecha y hora | 30 Nov 2026 10:14 PM |\n| Medio de pago | Débito Clásica 000000******0000 |\n| Comercio | IZI*RESTAURANTE PRUEBA |\n| Moneda y monto | S/ 12.00 |' },
   cambio: { de: 'servicioalcliente@netinterbank.com.pe', asunto: 'Constancia de Cambio de moneda', cuerpo: '| Fecha y hora | 04 Dic 2026 7:00 PM |\n| Monto | S/ 300.00 |' },
+  transfBcp: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Constancia de Transferencia - Servicio de Notificaciones BCP',
+    cuerpo: '| Hola *Ana,* realizaste una transferencia. |\n| Monto transferido | *S/ 200.00* |\n| Fecha y hora | *08 de diciembre de 2026 - 06:10 PM* |\n| Beneficiario | *Juan Perez G* |\n| Número de operación | *123* |' },
+  servicioBcp: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Constancia de Pago de Servicio',
+    cuerpo: '| Realizaste el pago de un servicio |\n| Empresa | *Luz del Sur* |\n| Importe | *S/ 95.40* |\n| Fecha y hora | *05 de diciembre de 2026 - 10:00 AM* |' },
+  creditoIbk: { de: 'servicioalcliente@netinterbank.com.pe', asunto: 'Realizaste un consumo con tu Tarjeta de Crédito',
+    cuerpo: '| Fecha y hora | 06 Dic 2026 8:15 PM |\n| Comercio | CINE PRUEBA |\n| Moneda y monto | S/ 32.00 |' },
+  publicidad: { de: 'bcpcomunica@email.bcp.com.pe', asunto: '¡GANASTE CON TU APP! Descubre los beneficios de realizar un pago de servicios',
+    cuerpo: 'Paga tus servicios desde S/ 28.90 y gana. Válido hasta el 08 de diciembre de 2026 - 11:59 PM' },
+  claveBcp: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Constancia de Configuración de Clave', cuerpo: 'Realizaste el cambio de clave el 08 de diciembre de 2026 - 01:00 PM. Cargo S/ 0.00' },
   rechazo: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Se rechazó tu compra por fondos insuficientes', cuerpo: 'Se rechazó tu compra de S/ 20.00 el 08 de diciembre de 2026 - 01:00 PM' }
 };
 
@@ -148,7 +157,7 @@ test('cada 15 min guarda lo nuevo una sola vez, avisa por Telegram y la app lo r
   estadoApp(s);
   const n = s.ctx.revisarCorreos();
   assert.strictEqual(n.length, 2);
-  assert.match(s.gem.q, /from:\(notificaciones@yape\.pe OR servicioalcliente@netinterbank\.com\.pe OR notificaciones@notificacionesbcp\.com\.pe\) newer_than:3d/);
+  assert.match(s.gem.q, /^from:\(yape\.pe OR netinterbank\.com\.pe OR interbank\.pe OR notificacionesbcp\.com\.pe OR bcp\.com\.pe OR viabcp\.com\) newer_than:3d$/);
   assert.ok(s.book.get('_pend').hidden, 'la pestaña _pend queda oculta');
   assert.match(s.ultimo().body.text, /Detecté 2 salidas nuevas[\s\S]*Débito BCP · Okt Tienda Prueba PE · S\/ 10\.00 · 08\/12\/2026 2:27 p\. m\.[\s\S]*pase entre tus cuentas[\s\S]*No cuentan en tu saldo/);
   assert.strictEqual(s.ctx.revisarCorreos().length, 0, 'no duplica');
@@ -280,4 +289,16 @@ test('una captura de un pago (gasto) también se puede registrar, con categoría
   s.tocar('icc:0');
   s.tocar('ic_ok');
   assert.deepStrictEqual(s.pend().map(p => [p.t, p.m, p.c]), [['G', 8.5, 'Ocio']]);
+});
+
+test('toma cualquier salida de BCP, Yape o Interbank: transferencias, pagos de servicios y tarjeta de crédito', () => {
+  const s = load(BASE), L = k => s.ctx.leerCorreoBanco(CORREOS[k].de, CORREOS[k].asunto, CORREOS[k].cuerpo, k);
+  const t = L('transfBcp');
+  assert.deepStrictEqual([t.o, t.m, t.d, t.h, t.x, t.p], ['Transferencia BCP', 200, '2026-12-08', '18:10', 'Juan Perez G', false]);
+  const sv = L('servicioBcp');
+  assert.deepStrictEqual([sv.o, sv.m, sv.d, sv.x], ['Pago de servicio BCP', 95.4, '2026-12-05', 'Luz del Sur']);
+  const c = L('creditoIbk');
+  assert.deepStrictEqual([c.o, c.m, c.x], ['Crédito Interbank', 32, 'CINE PRUEBA']);
+  assert.strictEqual(L('publicidad'), null, 'la publicidad no es una salida');
+  assert.strictEqual(L('claveBcp'), null, 'un aviso de clave no es una salida');
 });
