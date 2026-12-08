@@ -115,3 +115,16 @@ Tus datos no se pierden al cambiar de versión: viven en el teléfono y en tu ho
 - La hoja soporta hasta 990 movimientos.
 - Los datos viven en un solo dispositivo. La hoja y el botón "Exportar a Excel" sirven de respaldo.
 - Los avisos son diarios, no al instante.
+
+## Registro automático: salidas por reconocer e ingresos por Telegram
+
+**Salidas (gastos):** cada 15 minutos el script lee los correos de Yape (`notificaciones@yape.pe`), Interbank (constancias de Plin, transferencias y pagos con débito) y BCP (consumos con tarjeta de débito). Solo lee: no borra ni marca tus correos. Cada salida queda en la pestaña oculta `_pend`, te avisa por Telegram y aparece en la **campana** de la app como "por reconocer". **No cuenta en tu saldo hasta que tocas Reconocer** (o Editar y Guardar). "No es mío / descartar" la quita sin registrar nada. Los pases entre tus propias cuentas (por ejemplo, Plin a tu propio Yape) se marcan aparte y no se cuentan como gasto.
+
+**Ingresos:** a las 3 p. m. y 9 p. m. el bot de Telegram pregunta si recibiste algún ingreso. Puedes mandarle la captura (la lee Gemini) o escribirlo ("50 Juan Yape"), confirmar o cambiar la categoría. También puedes mandar una captura cuando quieras o usar `/ingreso`. Lo confirmado también llega a la campana para tu segunda verificación.
+
+Propiedades del script (Configuración del proyecto > Propiedades):
+- `TITULAR`: tu nombre completo, para reconocer los pases entre tus cuentas (no lo escribas en el código).
+- `GEMINI_KEY`: clave de Google AI Studio para leer capturas. Sin ella, el bot pide el ingreso por texto. Opcional `GEMINI_MODELO` (por defecto `gemini-2.5-flash-lite`).
+- `LEER_CORREOS = no` apaga el lector de correos.
+
+Instalación: ejecuta `instalarTelegram` (instala también el lector cada 15 min y las preguntas de las 3 p. m. y 9 p. m.) y acepta el permiso nuevo para leer Gmail. Para probar sin guardar nada, ejecuta `probarLectorCorreos` y mira el registro de ejecución. Google ejecuta los activadores "a las 3" en algún minuto entre las 3:00 y las 3:59.

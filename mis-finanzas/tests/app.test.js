@@ -864,3 +864,108 @@ test('encabezado compacto: campana y calendario más pequeños e indicador de si
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
+
+// ---- Movimientos detectados por reconocer (correos del banco / Telegram). Datos de prueba. ----
+const HOYS = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+const PEND = [
+  { id: 'c-1', o: 'Débito BCP', t: 'G', m: 10, mo: 'PEN', d: HOYS, h: '14:27', x: 'Okt Betano PE', c: '', p: false },
+  { id: 'c-2', o: 'Plin', t: 'G', m: 5.74, mo: 'PEN', d: HOYS, h: '09:05', x: 'Ana L Prueba T', c: '', p: true },
+  { id: 't-3', o: 'Telegram · Yape', t: 'I', m: 50, mo: 'PEN', d: HOYS, h: '13:20', x: 'Juan Prueba', c: 'Otros ingresos', p: false }
+];
+function sheetConPend(pend) {
+  const sh = sheetStore(), r0 = sh.reply;
+  sh.pend = pend.slice();
+  sh.reply = b => { const r = r0(b); if (b.action === 'load' && r.ok) r.pend = sh.pend; return r; };
+  return sh;
+}
+async function abrirConPend(key, pend = PEND, extra) {
+  const sh = sheetConPend(pend);
+  sh.db.ts = 1; sh.db.state = JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [], ts: 1 });
+  const o = await open({ init: GS_INIT(key, extra), reply: sh.reply, keepAvisos: true });
+  // Si al abrir había avisos, la hoja se carga al tocar "Entendido"; lo detectado vuelve a abrir la campana.
+  if (!(await o.page.evaluate(() => pq.length))) await dismissAvisos(o.page);
+  await o.page.waitForFunction(() => pq.length > 0 && gs.status === 'ok' && !gs.busy, null, { timeout: 10000 });
+  await o.page.waitForSelector('.sh .pqh');
+  return Object.assign(o, { sh });
+}
+
+test('por reconocer: la campana se abre sola, muestra lo detectado y no cambia el saldo', async () => {
+  const { ctx, page, errors } = await abrirConPend('pq1');
+  await page.waitForSelector('.sh .pqh');
+  assert.match(await page.textContent('.sh .pqh'), /Tienes 3 movimientos por reconocer[\s\S]*No cuentan en tu saldo hasta que toques Reconocer/);
+  const items = await page.locator('.sh .av.pq').allTextContents();
+  assert.match(items[0], /Salida · Débito BCP · Okt Betano PE[\s\S]*S\/\s*10\.00 · hoy 2:27 p\. m\.[\s\S]*Categoría sugerida: Ocio[\s\S]*Reconocer[\s\S]*Editar[\s\S]*No es mío \/ descartar/);
+  assert.match(items[1], /Ingreso · Telegram · Yape · Juan Prueba[\s\S]*S\/\s*50\.00[\s\S]*Categoría sugerida: Otros ingresos/);
+  assert.match(items[2], /Pase entre tus cuentas · Ana L Prueba T[\s\S]*no se cuenta como gasto[\s\S]*Ok[\s\S]*Sí es un gasto/);
+  assert.match(await page.textContent('.tbtn [data-a="av"] i'), /^[3-9]$/);
+  await page.click('.sh .pri[data-a="avx"]'); // "Revisar después"
+  assert.match(await page.textContent('.hero .big'), /S\/\s*100\.00/, 'el saldo no cambia');
+  assert.match(await page.textContent('.card.pqc'), /Tienes 3 movimientos por reconocer/, 'también en Inicio');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('por reconocer: Reconocer registra el gasto real, lo marca y no vuelve a aparecer', async () => {
+  const { ctx, page, errors, sh } = await abrirConPend('pq2');
+  await page.click('.sh [data-a="pqok"][data-v="c-1"]');
+  const m = await page.evaluate(() => st.mov.find(v => v.src === 'c-1'));
+  assert.deepStrictEqual([m.t, m.c, m.m, m.s, m.d, m.x], ['G', 'Ocio', 10, 'R', HOYS, 'Okt Betano PE']);
+  assert.match(await page.textContent('#tip'), /Reconocido: Okt Betano PE/);
+  await page.click('.sh [data-a="pqok"][data-v="t-3"]');
+  await page.click('.sh [data-a="pqno"][data-v="c-2"]'); // pase propio: "Ok" sin confirmar
+  assert.strictEqual(await page.locator('.sh .pqh').count(), 0);
+  await page.click('.sh .pri[data-a="avx"]');
+  assert.match(await page.textContent('.hero .big'), /S\/\s*140\.00/, '100 − 10 + 50');
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy && !gs.dirty, null, { timeout: 15000 });
+  const guardado = JSON.parse(sh.db.state);
+  assert.deepStrictEqual(guardado.ack.sort(), ['c-1', 'c-2', 't-3'], 'la hoja recibe lo reconocido');
+  assert.ok(sh.db.rows.some(r => r[3] === 'Ocio' && r[5] === 10 && r[6] === 'Real'));
+  // Aunque la hoja vuelva a mandar la misma lista, ya no aparece.
+  await page.evaluate(() => gsRun());
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy);
+  assert.strictEqual(await page.evaluate(() => pqList().length), 0);
+  assert.strictEqual(await page.locator('.card.pqc').count(), 0);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('por reconocer: descartar pide confirmación y Editar abre el formulario lleno', async () => {
+  const { ctx, page, errors } = await abrirConPend('pq3');
+  await page.click('.sh [data-a="pqno"][data-v="c-1"]');
+  assert.match(await page.textContent('.sh [data-a="pqno"][data-v="c-1"]'), /¿Seguro\? Toca otra vez/);
+  await page.click('.sh [data-a="pqno"][data-v="c-1"]');
+  assert.strictEqual(await page.evaluate(() => st.mov.length), 0, 'descartar no registra nada');
+  assert.deepStrictEqual(await page.evaluate(() => st.ack), ['c-1']);
+  await page.click('.sh [data-a="pqed"][data-v="t-3"]');
+  assert.match(await page.textContent('.sh h3'), /Revisa y reconoce/);
+  assert.strictEqual(await page.inputValue('#fm'), '50');
+  assert.strictEqual(await page.inputValue('#fx'), 'Juan Prueba');
+  assert.strictEqual(await page.locator('.sh .seg button[data-v="I"].on').count(), 1);
+  await page.fill('#fm', '55');
+  await page.click('.sh .chip[data-v="Sueldo"]');
+  await page.click('.sh .pri[data-a="save"]');
+  const m = await page.evaluate(() => st.mov.find(v => v.src === 't-3'));
+  assert.deepStrictEqual([m.t, m.c, m.m, m.s], ['I', 'Sueldo', 55, 'R']);
+  assert.ok(await page.evaluate(() => st.ack.includes('t-3')));
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('por reconocer: usa la categoría que ya usaste para ese comercio y convierte dólares', async () => {
+  const extra = `localStorage.setItem('cf_app_v1', JSON.stringify({ cfg: { s0: 100, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 }));`;
+  const pend = [{ id: 'c-9', o: 'Transferencia Interbank', t: 'G', m: 85, mo: 'USD', d: HOYS, h: '19:20', x: 'Proveedor Prueba', c: '', p: false },
+    { id: 'c-8', o: 'Yape', t: 'G', m: 12, mo: 'PEN', d: HOYS, h: '08:00', x: 'UBER TRIP', c: '', p: false }];
+  const sh = sheetConPend(pend);
+  sh.db.ts = 1; sh.db.state = JSON.stringify({ cfg: { s0: 100, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: GS_INIT('pq4', extra), reply: sh.reply, keepAvisos: true });
+  await dismissAvisos(page);
+  await page.waitForSelector('.sh .pqh');
+  const t = await page.locator('.sh .av.pq').allTextContents();
+  assert.match(t[0], /US\$ 85\.00 \(≈ S\/\s*297\.50\)/);
+  assert.match(t[1], /UBER TRIP[\s\S]*Categoría sugerida: Transporte/);
+  await page.click('.sh [data-a="pqok"][data-v="c-9"]');
+  const m = await page.evaluate(() => st.mov.find(v => v.src === 'c-9'));
+  assert.deepStrictEqual([m.m, m.x], [297.5, 'Proveedor Prueba (US$ 85.00)']);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
