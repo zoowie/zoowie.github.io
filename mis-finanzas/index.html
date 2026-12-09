@@ -310,10 +310,19 @@ let gs={on:false,url:'',token:'',busy:false,dirty:false,status:'off',err:'',at:0
    Llegan de la hoja con cada carga. No cuentan en tu saldo hasta que los reconoces (doble verificación). */
 let pq=[];try{const r=JSON.parse(localStorage.getItem('cf_pq')||'[]');if(Array.isArray(r))pq=r}catch(e){}
 const pqDone=id=>(st.ack||[]).includes(id)||st.mov.some(v=>v.src===id);
-function pqList(){return pq.filter(p=>p&&p.id&&!pqDone(p.id)).sort((a,b)=>(a.d+(a.h||''))<(b.d+(b.h||''))?1:-1)}
+function pqList(){return pq.filter(p=>p&&p.id&&p.t!=='I'&&!pqDone(p.id)).sort((a,b)=>(a.d+(a.h||''))<(b.d+(b.h||''))?1:-1)}
+// Ingresos confirmados en Telegram: se registran solos (cuentan en tu saldo) y quedan como aviso en la campana
+// hasta que tocas "De acuerdo" o los editas.
+function pqIngresar(){let n=0;pq.filter(p=>p&&p.id&&p.t==='I'&&!pqDone(p.id)).forEach(p=>{let id=Date.now()+n;while(st.mov.some(x=>x.id===id))id++;
+  st.mov.push({id,n:p.x||'Ingreso',t:'I',c:pqCat(p),d:p.d||todayS(),m:pqMonto(p),s:'R',x:(p.x||'Ingreso')+(p.mo==='USD'?' (US$ '+(+p.m).toFixed(2)+')':''),src:p.id,auto:1,o:p.o,h:p.h||'',pa:Date.now()});n++});
+  if(n)save();return n}
+const ingList=()=>st.mov.filter(v=>v.auto&&v.src&&!(st.ack||[]).includes(v.src)).sort((a,b)=>b.id-a.id);
+function ingItem(v){return `<div class="av ok pq ing"><span>${I('plus')}</span><div><b>Registré un ingreso · ${esc(v.x)}</b><span class="mut">${money(v.m)} · ${esc(v.o||'Telegram')} · ${esc(pqFecha({d:v.d,h:v.h}))}</span><span class="mut">Categoría: <b class="pqcat">${esc(v.c)}</b> · Ya cuenta en tu saldo.</span>
+  <div class="pqb"><button class="pill pqok" data-a="ingok" data-v="${esc(v.src)}">${I('check')}De acuerdo</button><button class="pill" data-a="inged" data-v="${v.id}">Editar</button></div></div></div>`}
+function ingHtml(){const L=ingList();if(!L.length)return '';return `<div class="pqh"><b>${L.length===1?'Registré 1 ingreso':'Registré '+L.length+' ingresos'}</b><span class="mut">Los confirmaste en Telegram. Revisa que estén bien.</span></div>${L.map(ingItem).join('')}`}
 // Guarda la lista que mandó la hoja; si trae algo nuevo, abre la campana.
 function pqSet(L){const antes=new Set(pq.map(p=>p.id));pq=L.filter(p=>p&&p.id);try{localStorage.setItem('cf_pq',JSON.stringify(pq))}catch(e){}
-  const nuevo=pqList().some(p=>!antes.has(p.id));if(nuevo){gs.pqNew=true;try{if(!ui.sheet&&!ui.set&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce)ui.av=true}catch(e){}}}
+  const ni=pqIngresar(),nuevo=ni>0||pqList().some(p=>!antes.has(p.id));if(nuevo){gs.pqNew=true;try{if(!ui.sheet&&!ui.set&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce)ui.av=true}catch(e){}}}
 function ackAdd(id){st.ack=(st.ack||[]).filter(x=>x!==id);st.ack.push(id);if(st.ack.length>400)st.ack=st.ack.slice(-400)}
 const pqHora=h=>{const m=/^(\d{1,2}):(\d{2})$/.exec(h||'');if(!m)return '';const n=+m[1];return (n%12||12)+':'+m[2]+' '+(n<12?'a. m.':'p. m.')};
 const pqFecha=p=>(p.d===todayS()?'hoy':fd(p.d))+(p.h?' '+pqHora(p.h):'');
@@ -332,7 +341,7 @@ function pqItem(p){const tit=p.p?'Pase entre tus cuentas':(p.t==='I'?'Ingreso':'
   <div class="pqb">${p.p?`<button class="pill" data-a="pqno" data-v="${esc(p.id)}">Ok</button><button class="pill" data-a="pqed" data-v="${esc(p.id)}">Sí es un gasto</button>`
   :`<button class="pill pqok" data-a="pqok" data-v="${esc(p.id)}">${I('check')}Reconocer</button><button class="pill" data-a="pqed" data-v="${esc(p.id)}">Editar</button><button class="pill" data-a="pqno" data-v="${esc(p.id)}">${ui.arm==='pq'+p.id?'¿Seguro? Toca otra vez':'No es mío / descartar'}</button>`}</div></div></div>`}
 function pqHtml(){const L=pqList();if(!L.length)return '';const n=L.filter(p=>!p.p).length;
-  return `<div class="pqh"><b>${L.length===1?'Tienes 1 movimiento por reconocer':'Tienes '+L.length+' movimientos por reconocer'}</b><span class="mut">Los detecté en tus correos del banco o en Telegram.${n?' No cuentan en tu saldo hasta que toques Reconocer.':''}</span></div>${L.map(pqItem).join('')}`}
+  return `<div class="pqh"><b>${L.length===1?'Tienes 1 salida por reconocer':'Tienes '+L.length+' salidas por reconocer'}</b><span class="mut">Las detecté en tus correos del banco.${n?' No cuentan en tu saldo hasta que toques Reconocer.':''}</span></div>${L.map(pqItem).join('')}`}
 try{const r=JSON.parse(localStorage.getItem('cf_gs')||'null');if(r){gs.on=!!r.on;gs.url=r.url||'';gs.token=r.token||''}}catch(e){}
 function gsSave(){try{localStorage.setItem('cf_gs',JSON.stringify({on:gs.on,url:gs.url,token:gs.token}))}catch(e){}}
 // Marca persistente de "hay cambios sin copiar a la hoja": sobrevive a cerrar la app antes de sincronizar.
@@ -435,9 +444,10 @@ async function gsRun(){
     if(!gsUrlOk(gs.url))throw {code:'url'};
     let rts=-1;
     if(!gs.legacy){
-      try{const r=await gsRead({action:'load'});rts=+r.ts||0;if(Array.isArray(r.pend))pqSet(r.pend);
+      try{const r=await gsRead({action:'load'});rts=+r.ts||0;
         if(r.state&&(rts>st.ts||(rts!==st.ts&&!gsHasPend()))){gsApply(r.state,rts);pulled=true} // la hoja es la fuente principal
-        else if(!r.state&&Array.isArray(r.rows)&&r.rows.length&&!gsHasData()){gsFromRows(r);rts=0;gs.rebuilt=true}}
+        else if(!r.state&&Array.isArray(r.rows)&&r.rows.length&&!gsHasData()){gsFromRows(r);rts=0;gs.rebuilt=true}
+        if(Array.isArray(r.pend))pqSet(r.pend)}
       catch(e){if(e&&e.code==='accion')gs.legacy=true;else throw e}
     }
     // Protección: un navegador sin datos nunca envía una lista vacía (borraría tu hoja), salvo que tú borres todo a propósito.
@@ -563,11 +573,11 @@ function avisos(){
   return L;
 }
 const ui={tab:'home',mes:todayS().slice(0,7),filt:'all',sheet:false,arm:null,f:null,av:false,set:false,cf:null,mt:'G',ce:null,ge:null,me:null,de:null,allm:false,ins:false,pp:null,ask:false};
-ui.av=avisos().length>0||pqList().length>0;
+pqIngresar();ui.av=avisos().length>0||pqList().length>0||ingList().length>0;
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
 // Con una fecha elegida en el calendario, su botón se pinta de blanco (sin franja naranja).
-function head(){const n=avisos().length+pqList().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small><small id="gssm" class="gssm">${gsSm()}</small></div><div class="tbtn"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell${ui.vd?' on':''}" data-a="cal" aria-label="${ui.vd?'Viendo el saldo al '+fd(ui.vd)+'. Cambiar fecha':'Ver saldo a una fecha'}">${I('cal')}</button></div></div>`+gsBar()}
+function head(){const n=avisos().length+pqList().length+ingList().length;const d=new Date();return `<div class="top"><div><h1>Mis Finanzas</h1><small>${d.getDate()} de ${MES[d.getMonth()]} ${d.getFullYear()}</small><small id="gssm" class="gssm">${gsSm()}</small></div><div class="tbtn"><button class="bell" data-a="av" aria-label="Avisos">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell${ui.vd?' on':''}" data-a="cal" aria-label="${ui.vd?'Viendo el saldo al '+fd(ui.vd)+'. Cambiar fecha':'Ver saldo a una fecha'}">${I('cal')}</button></div></div>`+gsBar()}
 function nav(ym){return `<div class="nav"><button data-a="mes" data-v="-1" aria-label="Mes anterior">${I('left')}</button><span>${ml(ym)}</span><button data-a="mes" data-v="1" aria-label="Mes siguiente">${I('right')}</button></div>`}
 
 // Libre para gastar: se calcula solo con el saldo real de hoy. Los pagos e ingresos planificados
@@ -592,7 +602,6 @@ function home(){
   const pi=MP.ing-M.ing,pg=MP.gas-M.gas,pend=x=>x>.005?`<span class="mut" style="display:block;font-size:10.5px;margin-top:2px">+${money(x)} pendiente</span>`:'';
   const up=st.mov.filter(v=>v.t==='G'&&CUOTAS.includes(v.c)&&v.s==='P'&&v.d.slice(0,7)<=cm).sort((a,b)=>a.d<b.d?-1:1).slice(0,10);
   return head()+(st.mov.length?'':onb())+`${ui.vd?`<div class="card hero"><small>Saldo al ${fd(ui.vd)} · con lo planeado hasta ese día</small><div class="big">${money(saldoAl(ui.vd).proy)}</div><small>Saldo real hoy: <b>${money(sr)}</b></small><div style="display:flex;gap:8px;margin-top:10px;position:relative;z-index:1"><button class="pill vdb" data-a="cal">${I('cal')}Cambiar fecha</button><button class="pill vdb" data-a="vdx">Volver a hoy</button></div></div>`:`<div class="card hero"><small>Saldo real hoy</small><div class="big">${money(sr)}</div><small>Proyectado a fin de ${ml(ym)}, si se cumple lo planeado: <b>${money(cierre(ym))}</b></small></div>`}
-  ${ui.vd||!pqList().length?'':`<div class="card pqc">${pqHtml()}</div>`}
   ${ui.vd?'':libreCard()}
   ${nav(ym)}
   <div class="grid3"><div class="tile"><span class="mut">Ingresos</span><b class="pos">${money(M.ing)}</b>${pend(pi)}</div><div class="tile"><span class="mut">Gastos</span><b class="neg">${money(M.gas)}</b>${pend(pg)}</div><div class="tile"><span class="mut">Neto real</span><b class="${n<0?'neg':'pos'}">${money(n)}</b></div></div>
@@ -761,7 +770,7 @@ function sheet(){
   <div id="err"></div><button class="pri" data-a="csave">Guardar</button>
   ${c.sys?'<div class="mut" style="margin-top:10px">Categoría fija: la app la usa para cuotas, ahorro y para reubicar movimientos, por eso no se puede eliminar ni renombrar. Sí puedes cambiar su presupuesto.</div>':''}
   ${c.mode==='edit'&&!c.sys?`<button class="pill del" style="width:100%;margin-top:10px;padding:12px" data-a="cdel">${ui.arm==='c'?'¿Seguro? Toca otra vez para eliminar':'Eliminar categoría'+(n?' ('+n+' movimientos pasarán a '+(isG?'Otros':'Otros ingresos')+')':'')}</button>`:''}</div>`}
-  if(ui.av){const L=avisos(),P=pqHtml();return `<div class="ov" data-a="avx"></div><div class="sh"><h3>Avisos de hoy</h3>${P}${P&&L.length?'<div class="pqsep"></div>':''}${L.length?L.map(a=>`<div class="av ${a.k}"><span>${ICO[a.k]}</span><div><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span>${a.b?`<br><button class="pill" data-a="${a.a}" data-v="${a.v}">${a.b}</button>`:''}</div></div>`).join(''):(P?'':'<p class="mut">Todo en orden. No hay avisos.</p>')}<button class="pri" data-a="avx">${P?'Revisar después':'Entendido'}</button></div>`}
+  if(ui.av){const L=avisos(),P=ingHtml()+(ingList().length&&pqList().length?'<div class="pqsep"></div>':'')+pqHtml();return `<div class="ov" data-a="avx"></div><div class="sh"><h3>Avisos de hoy</h3>${P}${P&&L.length?'<div class="pqsep"></div>':''}${L.length?L.map(a=>`<div class="av ${a.k}"><span>${ICO[a.k]}</span><div><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span>${a.b?`<br><button class="pill" data-a="${a.a}" data-v="${a.v}">${a.b}</button>`:''}</div></div>`).join(''):(P?'':'<p class="mut">Todo en orden. No hay avisos.</p>')}<button class="pri" data-a="avx">${P?'Revisar después':'Entendido'}</button></div>`}
   if(ui.set){const c=ui.cf;return `<div class="ov" data-a="setx"></div><div class="sh"><h3>Ajustes</h3>
   <span class="lb">Dinero que tienes hoy (saldo inicial, S/)</span><input id="cs0" inputmode="decimal" placeholder="0.00" value="${esc(c.s0)}">
   <span class="lb">Tipo de cambio (S/ por US$ 1)</span><input id="cfx" inputmode="decimal" value="${esc(c.fx)}"><div class="mut" style="margin-top:6px">Actualizado el ${fd(st.cfg.fx.d)} (referencia SUNAT/SBS, venta). Cámbialo si tu banco usa otro valor; los pagos pendientes en dólares se recalculan.</div>
@@ -825,6 +834,8 @@ function act(a,v){const v0=v;
   else if(a==='open')openSheet(v);
   else if(a==='pqok'){const p=pq.find(x=>x.id===v);if(p&&!pqDone(p.id)){let id=Date.now();while(st.mov.some(x=>x.id===id))id++;const x=(p.x||p.o)+(p.mo==='USD'?' (US$ '+(+p.m).toFixed(2)+')':'');
     st.mov.push({id,n:p.x||p.o,t:p.t,c:pqCat(p),d:p.d||todayS(),m:pqMonto(p),s:'R',x,src:p.id,pa:Date.now()});ackAdd(p.id);ui.mes=(p.d||todayS()).slice(0,7);save();pqToast('Reconocido: '+x+' · '+money(pqMonto(p)))}}
+  else if(a==='ingok'){ackAdd(v);save()}
+  else if(a==='inged'){const w=st.mov.find(x=>String(x.id)===v0);if(w){ui.av=false;ui.me={id:w.id,t:w.t,m:String(w.m),x:w.x,d:w.d,c:w.c,s:w.s,sc:'one',u:false,n:0}}}
   else if(a==='pqno'){const p=pq.find(x=>x.id===v);if(p&&(p.p||ui.arm==='pq'+v)){ackAdd(v);ui.arm=null;save()}else ui.arm='pq'+v}
   else if(a==='pqed'){const p=pq.find(x=>x.id===v);if(p){openSheet(p.t);Object.assign(ui.f,{m:String(pqMonto(p)),c:pqCat(p),x:(p.x||p.o)+(p.mo==='USD'?' (US$ '+(+p.m).toFixed(2)+')':''),d:p.d||todayS(),s:'R',r:'1',src:p.id})}}
   else if(a==='close')ui.sheet=false;
@@ -864,7 +875,7 @@ function act(a,v){const v0=v;
     const m=parseFloat(String(e.m).replace(',','.'));if(!(m>0)){render();$('#err').textContent='Escribe un monto mayor que cero.';return}
     const T=(e.sc==='fwd'&&v.g)?st.mov.filter(w=>w.g===v.g&&w.d>=v.d&&!w.ab):[v];
     T.forEach(w=>{w.c=e.c;if(w.u!==undefined){w.u=m;if(w.s==='P')w.r=st.cfg.fx.r;w.m=Math.round(w.u*w.r*100)/100}else w.m=Math.round(m*100)/100});
-    v.x=e.x.trim()||v.x;v.d=e.d||v.d;
+    v.x=e.x.trim()||v.x;v.d=e.d||v.d;if(v.auto&&v.src)ackAdd(v.src);
     if(e.s!==v.s){v.s=e.s;if(v.s==='R'&&v.u!==undefined){v.r=st.cfg.fx.r;v.m=Math.round(v.u*v.r*100)/100}}
     ui.mes=v.d.slice(0,7);ui.me=null;save()}
   else if(a==='mdel'){if(ui.arm==='me'){removeMov(ui.me.id);ui.me=null;ui.arm=null;save()}else ui.arm='me'}

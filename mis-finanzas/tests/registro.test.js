@@ -213,7 +213,7 @@ test('3 p. m.: pregunta por ingresos; captura leída por Gemini, cambiar categor
   s.tocar('icc:1');
   assert.match(s.tg.calls.filter(c => c.metodo === 'editMessageText').slice(-1)[0].body.text, /Categoría: Freelance$/);
   s.tocar('ic_ok');
-  assert.match(s.ultimo().body.text, /^Listo ✅ Quedó en tu app por reconocer \(campana\)\. No cuenta en tu saldo[\s\S]*¿Tuviste otro ingreso\?$/);
+  assert.match(s.ultimo().body.text, /^Listo ✅ Lo registré en tu app: ya cuenta en tu saldo\. Te aviso en la campana por si quieres editarlo\.\n\n¿Tuviste otro ingreso\?$/);
   const p = s.pend();
   assert.strictEqual(p.length, 1);
   assert.deepStrictEqual([p[0].o, p[0].t, p[0].m, p[0].d, p[0].h, p[0].x, p[0].c], ['Telegram · Yape', 'I', 50, HOY, '13:20', 'Juan Pérez', 'Freelance']);

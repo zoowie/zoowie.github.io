@@ -889,18 +889,36 @@ async function abrirConPend(key, pend = PEND, extra) {
   return Object.assign(o, { sh });
 }
 
-test('por reconocer: la campana se abre sola, muestra lo detectado y no cambia el saldo', async () => {
+test('por reconocer: la campana muestra el ingreso ya registrado y las salidas por reconocer; Inicio no', async () => {
   const { ctx, page, errors } = await abrirConPend('pq1');
-  await page.waitForSelector('.sh .pqh');
-  assert.match(await page.textContent('.sh .pqh'), /Tienes 3 movimientos por reconocer[\s\S]*No cuentan en tu saldo hasta que toques Reconocer/);
-  const items = await page.locator('.sh .av.pq').allTextContents();
+  const txt = await page.textContent('.sh');
+  assert.match(txt, /Registré 1 ingreso[\s\S]*Registré un ingreso · Juan Prueba[\s\S]*S\/\s*50\.00 · Telegram · Yape · hoy 1:20 p\. m\.[\s\S]*Categoría: Otros ingresos · Ya cuenta en tu saldo[\s\S]*De acuerdo[\s\S]*Editar/);
+  assert.match(txt, /Tienes 2 salidas por reconocer[\s\S]*No cuentan en tu saldo hasta que toques Reconocer/);
+  const items = await page.locator('.sh .av.pq:not(.ing)').allTextContents();
   assert.match(items[0], /Salida · Débito BCP · Okt Betano PE[\s\S]*S\/\s*10\.00 · hoy 2:27 p\. m\.[\s\S]*Categoría sugerida: Ocio[\s\S]*Reconocer[\s\S]*Editar[\s\S]*No es mío \/ descartar/);
-  assert.match(items[1], /Ingreso · Telegram · Yape · Juan Prueba[\s\S]*S\/\s*50\.00[\s\S]*Categoría sugerida: Otros ingresos/);
-  assert.match(items[2], /Pase entre tus cuentas · Ana L Prueba T[\s\S]*no se cuenta como gasto[\s\S]*Ok[\s\S]*Sí es un gasto/);
+  assert.match(items[1], /Pase entre tus cuentas · Ana L Prueba T[\s\S]*no se cuenta como gasto[\s\S]*Ok[\s\S]*Sí es un gasto/);
   assert.match(await page.textContent('.tbtn [data-a="av"] i'), /^[3-9]$/);
-  await page.click('.sh .pri[data-a="avx"]'); // "Revisar después"
-  assert.match(await page.textContent('.hero .big'), /S\/\s*100\.00/, 'el saldo no cambia');
-  assert.match(await page.textContent('.card.pqc'), /Tienes 3 movimientos por reconocer/, 'también en Inicio');
+  await page.click('.sh .pri[data-a="avx"]');
+  assert.match(await page.textContent('.hero .big'), /S\/\s*150\.00/, 'el ingreso ya cuenta (100 + 50); las salidas no');
+  assert.strictEqual(await page.locator('.card.pqc, #app .pqh').count(), 0, 'Inicio no muestra la lista');
+  const m = await page.evaluate(() => st.mov.find(v => v.src === 't-3'));
+  assert.deepStrictEqual([m.t, m.c, m.m, m.s, m.auto], ['I', 'Otros ingresos', 50, 'R', 1]);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('por reconocer: "De acuerdo" quita el aviso del ingreso y Editar lo corrige', async () => {
+  const { ctx, page, errors } = await abrirConPend('pq5');
+  await page.click('.sh [data-a="ingok"][data-v="t-3"]');
+  assert.doesNotMatch(await page.textContent('.sh'), /Registré un ingreso/);
+  assert.strictEqual(await page.evaluate(() => st.mov.filter(v => v.src === 't-3').length), 1, 'el ingreso se queda');
+  await page.evaluate(() => { st.ack = st.ack.filter(x => x !== 't-3'); render(); });
+  await page.click('.sh [data-a="inged"]');
+  await page.fill('#emm', '55');
+  await page.click('.sh .pri[data-a="msave"]');
+  const m = await page.evaluate(() => st.mov.find(v => v.src === 't-3'));
+  assert.strictEqual(m.m, 55);
+  assert.ok(await page.evaluate(() => st.ack.includes('t-3')), 'al guardar, el aviso se va');
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
@@ -911,11 +929,11 @@ test('por reconocer: Reconocer registra el gasto real, lo marca y no vuelve a ap
   const m = await page.evaluate(() => st.mov.find(v => v.src === 'c-1'));
   assert.deepStrictEqual([m.t, m.c, m.m, m.s, m.d, m.x], ['G', 'Ocio', 10, 'R', HOYS, 'Okt Betano PE']);
   assert.match(await page.textContent('#tip'), /Reconocido: Okt Betano PE/);
-  await page.click('.sh [data-a="pqok"][data-v="t-3"]');
+  await page.click('.sh [data-a="ingok"][data-v="t-3"]');
   await page.click('.sh [data-a="pqno"][data-v="c-2"]'); // pase propio: "Ok" sin confirmar
   assert.strictEqual(await page.locator('.sh .pqh').count(), 0);
   await page.click('.sh .pri[data-a="avx"]');
-  assert.match(await page.textContent('.hero .big'), /S\/\s*140\.00/, '100 − 10 + 50');
+  assert.match(await page.textContent('.hero .big'), /S\/\s*140\.00/, '100 − 10 + 50 (el ingreso entró solo)');
   await page.waitForFunction(() => gs.status === 'ok' && !gs.busy && !gs.dirty, null, { timeout: 15000 });
   const guardado = JSON.parse(sh.db.state);
   assert.deepStrictEqual(guardado.ack.sort(), ['c-1', 'c-2', 't-3'], 'la hoja recibe lo reconocido');
@@ -934,19 +952,19 @@ test('por reconocer: descartar pide confirmación y Editar abre el formulario ll
   await page.click('.sh [data-a="pqno"][data-v="c-1"]');
   assert.match(await page.textContent('.sh [data-a="pqno"][data-v="c-1"]'), /¿Seguro\? Toca otra vez/);
   await page.click('.sh [data-a="pqno"][data-v="c-1"]');
-  assert.strictEqual(await page.evaluate(() => st.mov.length), 0, 'descartar no registra nada');
-  assert.deepStrictEqual(await page.evaluate(() => st.ack), ['c-1']);
-  await page.click('.sh [data-a="pqed"][data-v="t-3"]');
+  assert.strictEqual(await page.evaluate(() => st.mov.filter(v => v.src === 'c-1').length), 0, 'descartar no registra nada');
+  assert.ok(await page.evaluate(() => st.ack.includes('c-1')));
+  await page.click('.sh [data-a="pqed"][data-v="c-2"]');
   assert.match(await page.textContent('.sh h3'), /Revisa y reconoce/);
-  assert.strictEqual(await page.inputValue('#fm'), '50');
-  assert.strictEqual(await page.inputValue('#fx'), 'Juan Prueba');
-  assert.strictEqual(await page.locator('.sh .seg button[data-v="I"].on').count(), 1);
-  await page.fill('#fm', '55');
-  await page.click('.sh .chip[data-v="Sueldo"]');
+  assert.strictEqual(await page.inputValue('#fm'), '5.74');
+  assert.strictEqual(await page.inputValue('#fx'), 'Ana L Prueba T');
+  assert.strictEqual(await page.locator('.sh .seg button[data-v="G"].on').count(), 1);
+  await page.fill('#fm', '6');
+  await page.click('.sh .chip[data-v="Ocio"]');
   await page.click('.sh .pri[data-a="save"]');
-  const m = await page.evaluate(() => st.mov.find(v => v.src === 't-3'));
-  assert.deepStrictEqual([m.t, m.c, m.m, m.s], ['I', 'Sueldo', 55, 'R']);
-  assert.ok(await page.evaluate(() => st.ack.includes('t-3')));
+  const m = await page.evaluate(() => st.mov.find(v => v.src === 'c-2'));
+  assert.deepStrictEqual([m.t, m.c, m.m, m.s], ['G', 'Ocio', 6, 'R']);
+  assert.ok(await page.evaluate(() => st.ack.includes('c-2')));
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });

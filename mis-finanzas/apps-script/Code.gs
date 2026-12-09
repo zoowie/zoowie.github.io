@@ -721,8 +721,9 @@ function instalarTelegram() {
 /* ---------- Movimientos detectados: por reconocer en la app ----------
  * 1) Cada 15 minutos el script lee los correos de Yape, Interbank y BCP de tu Gmail (solo lectura: no los borra
  *    ni los marca) y guarda cada salida en la pestaña oculta "_pend".
- * 2) Los ingresos que confirmas en Telegram (captura o texto) también van a "_pend".
- * 3) La app los muestra en la campana como "por reconocer". Nada cuenta en tu saldo hasta que tocas Reconocer.
+ * 2) Los ingresos que confirmas en Telegram (captura o texto) también van a "_pend": la app los registra sola y avisa
+ *    en la campana (De acuerdo / Editar).
+ * 3) Las salidas se muestran en la campana como "por reconocer". No cuentan en tu saldo hasta que tocas Reconocer.
  *    Lo que reconoces o descartas queda anotado en tus datos de la app (lista "ack"), así no vuelve a aparecer.
  * Propiedades opcionales: TITULAR (tu nombre, para detectar pases entre tus propias cuentas), LEER_CORREOS = no
  * (apaga el lector), GEMINI_KEY (clave de Google AI Studio para leer capturas) y GEMINI_MODELO. */
@@ -1024,7 +1025,7 @@ function tgIngGuardar(c) {
   pendAgregar([p]);
   tgQuitarBotones(c.msg);
   c.b = null; c.paso = 'otro';
-  c.msg = tgEnviar('Listo ✅ Quedó en tu app por reconocer (campana). No cuenta en tu saldo hasta que lo reconozcas.\n\n¿Tuviste otro ingreso?', [[{ text: 'Sí', callback_data: 'in_mas' }, { text: 'No, eso es todo', callback_data: 'in_fin' }]]);
+  c.msg = tgEnviar('Listo ✅ ' + (b.t === 'I' ? 'Lo registré en tu app: ya cuenta en tu saldo. Te aviso en la campana por si quieres editarlo.' : 'Quedó en tu app por reconocer (campana). No cuenta en tu saldo hasta que lo reconozcas.') + '\n\n¿Tuviste otro ingreso?', [[{ text: 'Sí', callback_data: 'in_mas' }, { text: 'No, eso es todo', callback_data: 'in_fin' }]]);
   tgGuardarIng(c);
 }
 // Mensajes de texto o fotos del flujo de ingresos. Devuelve true si lo atendió.
