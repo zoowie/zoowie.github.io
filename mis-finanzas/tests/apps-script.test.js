@@ -171,7 +171,7 @@ test('guarda una copia completa y la devuelve con load (otro navegador)', () => 
   assert.strictEqual(r.state, big);
   // Una versión más corta reemplaza a la anterior sin dejar restos
   post({ token: 'k', action: 'sync', rows: [], state: '{"mov":[]}', ts: 5678 });
-  assert.deepStrictEqual(post({ token: 'k', action: 'load' }), { ok: true, ts: 5678, state: '{"mov":[]}' });
+  assert.deepStrictEqual(post({ token: 'k', action: 'load' }), { ok: true, ts: 5678, state: '{"mov":[]}', pend: [] });
 });
 
 test('load también exige la clave', () => {

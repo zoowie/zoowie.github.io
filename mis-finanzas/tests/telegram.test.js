@@ -113,19 +113,21 @@ test('sin token no hace nada (ni llama a Telegram)', () => {
   assert.strictEqual(s.tg.calls.length, 0);
 });
 
-test('con token, la sincronización instala la revisión cada minuto, el aviso de las 9 y los repasos de las 2 p. m. y 8 p. m.', () => {
+test('con token, la sincronización instala la revisión cada minuto, el aviso de las 9, los repasos, los ingresos y el lector de correos', () => {
   const s = listo();
   const fns = s.triggers.map(t => t.fn).sort();
-  assert.deepStrictEqual(fns, ['avisoDiario', 'repasoTelegram', 'repasoTelegram', 'revisarTelegram', 'semanaTelegram']);
+  assert.deepStrictEqual(fns, ['avisoDiario', 'ingresosTelegram', 'ingresosTelegram', 'repasoTelegram', 'repasoTelegram', 'revisarCorreos', 'revisarTelegram', 'semanaTelegram']);
+  assert.deepStrictEqual(s.triggers.filter(t => t.fn === 'ingresosTelegram').map(t => t.hour), [15, 21]);
+  assert.strictEqual(s.triggers.find(t => t.fn === 'revisarCorreos').min, 15);
   const sem = s.triggers.find(t => t.fn === 'semanaTelegram');
   assert.deepStrictEqual([sem.dia, sem.hour], ['MONDAY', 9], 'resumen semanal: lunes a las 9');
   assert.strictEqual(s.triggers.find(t => t.fn === 'revisarTelegram').min, 1);
   assert.strictEqual(s.triggers.find(t => t.fn === 'avisoDiario').hour, 9);
   assert.deepStrictEqual(s.triggers.filter(t => t.fn === 'repasoTelegram').map(t => t.hour), [14, 20]);
   s.post({ token: 'k', action: 'sync', rows: filas(datosDummy()) });
-  assert.strictEqual(s.triggers.length, 5, 'no duplica');
+  assert.strictEqual(s.triggers.length, 8, 'no duplica');
   s.ctx.instalarTelegram();
-  assert.strictEqual(s.triggers.length, 5, 'reinstalar tampoco duplica');
+  assert.strictEqual(s.triggers.length, 8, 'reinstalar tampoco duplica');
 });
 
 test('/start vincula el primer chat, avisa por correo y luego ignora a otros chats', () => {
@@ -463,5 +465,5 @@ test('/ayuda, texto suelto y menú de comandos al instalar', () => {
   assert.match(s.ultimo().body.text, /^No entendí ese mensaje/, '/gasto ya no existe');
   s.ctx.instalarTelegram();
   const cmd = s.tg.calls.filter(c => c.metodo === 'setMyCommands').slice(-1)[0];
-  assert.deepStrictEqual(cmd.body.commands.map(c => c.command), ['pagos', 'cobros', 'semana', 'ayuda']);
+  assert.deepStrictEqual(cmd.body.commands.map(c => c.command), ['pagos', 'cobros', 'semana', 'ingreso', 'ayuda']);
 });
