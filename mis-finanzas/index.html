@@ -258,7 +258,7 @@ h2{font-size:17px;font-weight:600;color:var(--tx);margin:28px 0 12px}
 .cal .row b{font-size:16px}
 /* Por reconocer (detectados) */
 .av.pq{color:var(--tx2)}.av.pq b{color:var(--tx)}.av.pq .pqcat{display:inline;font-weight:600}
-.pqb{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pqb .pill{margin-top:0!important;display:inline-flex;align-items:center;gap:4px}.pqb .pill .ic{width:14px;height:14px}
+.pqb{display:flex;gap:6px;flex-wrap:nowrap;margin-top:10px}.pqb .pill{margin-top:0!important;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;padding:6px 10px;flex:0 1 auto;min-width:0}.pqb .pill .ic{width:14px;height:14px}
 .pqb .pqok{background:var(--ac);border-color:var(--ac);color:#fff}
 .pqh{margin:0 0 10px}.pqh b{display:block;font-size:14px}.pqh .mut{display:block;margin-top:2px}
 .pqsep{border-top:1px solid var(--line);margin:6px 0 12px}
@@ -339,7 +339,7 @@ function pqItem(p){const tit=p.p?'Pase entre tus cuentas':(p.t==='I'?'Ingreso':'
   return `<div class="av info pq"><span>${I(p.t==='I'?'plus':'card')}</span><div><b>${esc(tit)} · ${esc(p.x||p.o)}</b><span class="mut">${pqTexto(p)} · ${esc(pqFecha(p))}${p.p?' · '+esc(p.o):''}</span>
   <span class="mut">${p.p?'Detectado como pase entre tus cuentas: no se cuenta como gasto.':'Categoría sugerida: <b class="pqcat">'+esc(pqCat(p))+'</b>'}</span>
   <div class="pqb">${p.p?`<button class="pill" data-a="pqno" data-v="${esc(p.id)}">Ok</button><button class="pill" data-a="pqed" data-v="${esc(p.id)}">Sí es un gasto</button>`
-  :`<button class="pill pqok" data-a="pqok" data-v="${esc(p.id)}">${I('check')}Reconocer</button><button class="pill" data-a="pqed" data-v="${esc(p.id)}">Editar</button><button class="pill" data-a="pqno" data-v="${esc(p.id)}">${ui.arm==='pq'+p.id?'¿Seguro? Toca otra vez':'No es mío / descartar'}</button>`}</div></div></div>`}
+  :`<button class="pill pqok" data-a="pqok" data-v="${esc(p.id)}">${I('check')}Reconocer</button><button class="pill" data-a="pqed" data-v="${esc(p.id)}">Editar</button><button class="pill" data-a="pqno" data-v="${esc(p.id)}">${ui.arm==='pq'+p.id?'¿Seguro?':'Descartar'}</button>`}</div></div></div>`}
 function pqHtml(){const L=pqList();if(!L.length)return '';const n=L.filter(p=>!p.p).length;
   return `<div class="pqh"><b>${L.length===1?'Tienes 1 salida por reconocer':'Tienes '+L.length+' salidas por reconocer'}</b><span class="mut">Las detecté en tus correos del banco.${n?' No cuentan en tu saldo hasta que toques Reconocer.':''}</span></div>${L.map(pqItem).join('')}`}
 try{const r=JSON.parse(localStorage.getItem('cf_gs')||'null');if(r){gs.on=!!r.on;gs.url=r.url||'';gs.token=r.token||''}}catch(e){}

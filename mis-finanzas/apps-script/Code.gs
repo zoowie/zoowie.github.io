@@ -737,7 +737,7 @@ const CORREO_NO_SALIDA = /rechaz|cambio de moneda|clave|c[oó]digo de verificaci
 // Palabras que indican que salió dinero.
 const CORREO_SALIDA = /realizaste|acabas de yapear|pago exitoso|tu pago en|constancia de (pago|transferencia|yapeo|plin|operaci|retiro|env[ií]o)|transferiste|enviaste|pagaste|consumo|retiro|disposici[oó]n de efectivo|pago de servicio|pago de tarjeta|debitamos|cargo/i;
 const HORAS_INGRESOS = [15, 21];           // Telegram pregunta por tus ingresos a estas horas (Lima)
-const GEMINI_MODELO_POR_DEFECTO = 'gemini-2.5-flash-lite';
+const GEMINI_MODELO_POR_DEFECTO = 'gemini-flash-lite-latest';
 const MESES_ES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, set: 9, sep: 9, oct: 10, nov: 11, dic: 12 };
 
 function hojaPend(crear) {
@@ -996,9 +996,10 @@ function tgLeerCaptura(fileId) {
   const img = UrlFetchApp.fetch('https://api.telegram.org/file/bot' + tgToken() + '/' + f.result.file_path, { muteHttpExceptions: true });
   if (img.getResponseCode() !== 200) return { error: 'archivo' };
   const mime = /\.png$/i.test(f.result.file_path) ? 'image/png' : 'image/jpeg';
-  const pedido = 'Eres un lector de comprobantes peruanos (Yape, Plin, transferencias, depósitos). La captura es del celular del dueño de la cuenta' + (prop('TITULAR', '') ? ' (' + prop('TITULAR', '') + ')' : '') + '. ' +
-    'Responde solo JSON: {"es_comprobante":bool,"tipo":"ingreso"|"gasto","monto":number,"moneda":"PEN"|"USD","fecha":"YYYY-MM-DD"|"","hora":"HH:MM"|"","persona":string,"medio":"Yape"|"Plin"|"Transferencia"|"Depósito"|"Otro"}. ' +
-    'tipo = ingreso si el dueño recibió el dinero (te yapearon, recibiste, abono, depósito a su cuenta); gasto si lo envió o pagó. persona = quien envía (ingreso) o quien recibe (gasto). Hoy es ' + tgHoy() + '.';
+  // Las capturas son solo para ingresos: las salidas se detectan por los correos del banco.
+  const pedido = 'Eres un lector de comprobantes peruanos (Yape, Plin, transferencias, depósitos). La captura la envía el dueño de la cuenta' + (prop('TITULAR', '') ? ' (' + prop('TITULAR', '') + ')' : '') + ' para registrar un INGRESO que recibió. ' +
+    'Responde solo JSON: {"es_comprobante":bool,"monto":number,"moneda":"PEN"|"USD","fecha":"YYYY-MM-DD"|"","hora":"HH:MM"|"","persona":string,"medio":"Yape"|"Plin"|"Transferencia"|"Depósito"|"Otro"}. ' +
+    'persona = quien envió el dinero; si no se ve, la otra persona del comprobante. Hoy es ' + tgHoy() + '.';
   const modelo = prop('GEMINI_MODELO', GEMINI_MODELO_POR_DEFECTO);
   const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modelo + ':generateContent', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
@@ -1014,9 +1015,8 @@ function tgLeerCaptura(fileId) {
 }
 function tgBorradorDeCaptura(o) {
   if (!o || o.es_comprobante === false || !(Number(o.monto) > 0)) return { error: 'nolei' };
-  const t = o.tipo === 'gasto' ? 'G' : 'I';
-  return { t: t, m: Math.round(Number(o.monto) * 100) / 100, mo: o.moneda === 'USD' ? 'USD' : 'PEN', x: String(o.persona || '').trim(), medio: String(o.medio || '').trim(),
-    d: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') ? o.fecha : tgHoy(), h: /^\d{1,2}:\d{2}$/.test(o.hora || '') ? String(o.hora).padStart(5, '0') : '', c: t === 'I' ? 'Otros ingresos' : 'Otros' };
+  return { t: 'I', m: Math.round(Number(o.monto) * 100) / 100, mo: o.moneda === 'USD' ? 'USD' : 'PEN', x: String(o.persona || '').trim(), medio: String(o.medio || '').trim(),
+    d: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') ? o.fecha : tgHoy(), h: /^\d{1,2}:\d{2}$/.test(o.hora || '') ? String(o.hora).padStart(5, '0') : '', c: 'Otros ingresos' };
 }
 function tgIngGuardar(c) {
   const b = c.b;

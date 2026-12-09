@@ -895,7 +895,16 @@ test('por reconocer: la campana muestra el ingreso ya registrado y las salidas p
   assert.match(txt, /Registré 1 ingreso[\s\S]*Registré un ingreso · Juan Prueba[\s\S]*S\/\s*50\.00 · Telegram · Yape · hoy 1:20 p\. m\.[\s\S]*Categoría: Otros ingresos · Ya cuenta en tu saldo[\s\S]*De acuerdo[\s\S]*Editar/);
   assert.match(txt, /Tienes 2 salidas por reconocer[\s\S]*No cuentan en tu saldo hasta que toques Reconocer/);
   const items = await page.locator('.sh .av.pq:not(.ing)').allTextContents();
-  assert.match(items[0], /Salida · Débito BCP · Okt Betano PE[\s\S]*S\/\s*10\.00 · hoy 2:27 p\. m\.[\s\S]*Categoría sugerida: Ocio[\s\S]*Reconocer[\s\S]*Editar[\s\S]*No es mío \/ descartar/);
+  assert.match(items[0], /Salida · Débito BCP · Okt Betano PE[\s\S]*S\/\s*10\.00 · hoy 2:27 p\. m\.[\s\S]*Categoría sugerida: Ocio[\s\S]*Reconocer[\s\S]*Editar[\s\S]*Descartar/);
+  // Los tres botones de una salida van en una sola fila, también en pantallas de 320 px.
+  for (const w of [320, 390]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    const tops = await page.locator('.sh .av.pq:not(.ing)').first().locator('.pqb .pill').evaluateAll(b => b.map(x => Math.round(x.getBoundingClientRect().top)));
+    assert.strictEqual(tops.length, 3);
+    assert.ok(tops.every(t => t === tops[0]), 'una sola fila a ' + w + ' px: ' + tops);
+    const sobra = await page.locator('.sh .av.pq:not(.ing)').first().evaluate(el => el.scrollWidth - el.clientWidth);
+    assert.ok(sobra <= 0, 'sin desbordar a ' + w + ' px');
+  }
   assert.match(items[1], /Pase entre tus cuentas · Ana L Prueba T[\s\S]*no se cuenta como gasto[\s\S]*Ok[\s\S]*Sí es un gasto/);
   assert.match(await page.textContent('.tbtn [data-a="av"] i'), /^[3-9]$/);
   await page.click('.sh .pri[data-a="avx"]');
@@ -950,7 +959,7 @@ test('por reconocer: Reconocer registra el gasto real, lo marca y no vuelve a ap
 test('por reconocer: descartar pide confirmación y Editar abre el formulario lleno', async () => {
   const { ctx, page, errors } = await abrirConPend('pq3');
   await page.click('.sh [data-a="pqno"][data-v="c-1"]');
-  assert.match(await page.textContent('.sh [data-a="pqno"][data-v="c-1"]'), /¿Seguro\? Toca otra vez/);
+  assert.match(await page.textContent('.sh [data-a="pqno"][data-v="c-1"]'), /¿Seguro\?/);
   await page.click('.sh [data-a="pqno"][data-v="c-1"]');
   assert.strictEqual(await page.evaluate(() => st.mov.filter(v => v.src === 'c-1').length), 0, 'descartar no registra nada');
   assert.ok(await page.evaluate(() => st.ack.includes('c-1')));

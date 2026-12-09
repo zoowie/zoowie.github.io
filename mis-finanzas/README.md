@@ -124,7 +124,7 @@ Tus datos no se pierden al cambiar de versión: viven en el teléfono y en tu ho
 
 Propiedades del script (Configuración del proyecto > Propiedades):
 - `TITULAR`: tu nombre completo, para reconocer los pases entre tus cuentas (no lo escribas en el código).
-- `GEMINI_KEY`: clave de Google AI Studio para leer capturas. Sin ella, el bot pide el ingreso por texto. Opcional `GEMINI_MODELO` (por defecto `gemini-2.5-flash-lite`).
+- `GEMINI_KEY`: clave de Google AI Studio para leer capturas. Sin ella, el bot pide el ingreso por texto. Opcional `GEMINI_MODELO` (por defecto `gemini-flash-lite-latest`).
 - `LEER_CORREOS = no` apaga el lector de correos.
 
 Instalación: ejecuta `instalarTelegram` (instala también el lector cada 15 min y las preguntas de las 3 p. m. y 9 p. m.) y acepta el permiso nuevo para leer Gmail. Para probar sin guardar nada, ejecuta `probarLectorCorreos` y mira el registro de ejecución. Google ejecuta los activadores "a las 3" en algún minuto entre las 3:00 y las 3:59.
