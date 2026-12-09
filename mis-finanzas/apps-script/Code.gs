@@ -737,7 +737,7 @@ const CORREO_NO_SALIDA = /rechaz|cambio de moneda|clave|c[oó]digo de verificaci
 // Palabras que indican que salió dinero.
 const CORREO_SALIDA = /realizaste|acabas de yapear|pago exitoso|tu pago en|constancia de (pago|transferencia|yapeo|plin|operaci|retiro|env[ií]o)|transferiste|enviaste|pagaste|consumo|retiro|disposici[oó]n de efectivo|pago de servicio|pago de tarjeta|debitamos|cargo/i;
 const HORAS_INGRESOS = [15, 21];           // Telegram pregunta por tus ingresos a estas horas (Lima)
-const GEMINI_MODELO_POR_DEFECTO = 'gemini-2.5-flash-lite';
+const GEMINI_MODELO_POR_DEFECTO = 'gemini-flash-lite-latest';
 const MESES_ES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, set: 9, sep: 9, oct: 10, nov: 11, dic: 12 };
 
 function hojaPend(crear) {
