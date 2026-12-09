@@ -279,16 +279,14 @@ test('el flujo de pagos sigue igual: el monto de un pago parcial no se confunde 
   assert.strictEqual(s.pend().length, 0);
 });
 
-test('una captura de un pago (gasto) también se puede registrar, con categorías de gasto', () => {
-  const s = load(Object.assign({ GEMINI_KEY: 'K' }, BASE), { gemini: { es_comprobante: true, tipo: 'gasto', monto: 8.5, moneda: 'PEN', fecha: '', hora: '', persona: 'Bodega Prueba', medio: 'Plin' } });
+test('una captura siempre se registra como ingreso (las salidas llegan por correo)', () => {
+  const s = load(Object.assign({ GEMINI_KEY: 'K' }, BASE), { gemini: { es_comprobante: true, tipo: 'gasto', monto: 8.5, moneda: 'PEN', fecha: '', hora: '', persona: 'Juan Prueba', medio: 'Plin' } });
   estadoApp(s);
   s.foto();
-  assert.strictEqual(s.ultimo().body.text, 'Leí esto de tu captura:\n\nGasto · S/ 8.50 · a Bodega Prueba · Plin · hoy\nCategoría: Otros');
-  s.tocar('ic_cat');
-  assert.deepStrictEqual(s.tg.calls.filter(c => c.metodo === 'editMessageReplyMarkup').slice(-1)[0].body.reply_markup.inline_keyboard.map(f => f[0].text), ['Ocio', '✅ Otros']);
-  s.tocar('icc:0');
+  assert.strictEqual(s.ultimo().body.text, 'Leí esto de tu captura:\n\nIngreso · S/ 8.50 · de Juan Prueba · Plin · hoy\nCategoría: Otros ingresos');
   s.tocar('ic_ok');
-  assert.deepStrictEqual(s.pend().map(p => [p.t, p.m, p.c]), [['G', 8.5, 'Ocio']]);
+  assert.deepStrictEqual(s.pend().map(p => [p.t, p.m, p.c]), [['I', 8.5, 'Otros ingresos']]);
+  assert.ok(!/"tipo"/.test(s.gem.calls[0].body || JSON.stringify(s.gem.calls[0])), 'no pide tipo a Gemini');
 });
 
 test('toma cualquier salida de BCP, Yape o Interbank: transferencias, pagos de servicios y tarjeta de crédito', () => {
