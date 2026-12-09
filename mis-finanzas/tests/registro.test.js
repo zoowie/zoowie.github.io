@@ -204,7 +204,7 @@ test('3 p. m.: pregunta por ingresos; captura leída por Gemini, cambiar categor
   assert.strictEqual(s.ultimo().body.text, 'Listo, envíame la captura 📸');
   s.foto();
   assert.strictEqual(s.gem.calls.length, 1);
-  assert.match(s.gem.calls[0].url, /models\/gemini-2\.5-flash-lite:generateContent$/);
+  assert.match(s.gem.calls[0].url, /models\/gemini-flash-lite-latest:generateContent$/);
   assert.strictEqual(s.gem.calls[0].o.headers['x-goog-api-key'], 'KEY-PRUEBA', 'la clave va en la cabecera, no en la URL');
   assert.strictEqual(s.ultimo().body.text, 'Leí esto de tu captura:\n\nIngreso · S/ 50.00 · de Juan Pérez · Yape · hoy 1:20 p. m.\nCategoría: Otros ingresos');
   s.tocar('ic_cat');
