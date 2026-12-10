@@ -7,9 +7,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="theme-color" content="#0f4c4a">
+<meta name="theme-color" content="#f2f3f7">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Outfit:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mis Finanzas">
@@ -265,6 +265,154 @@ h2{font-size:17px;font-weight:600;color:var(--tx);margin:28px 0 12px}
 .card.pqc{border:1px dashed var(--line);background:var(--raised)}.card.pqc .av.pq{background:var(--card)}
 </style>
 
+<style>
+/* ===== Versión 3 (Dev) · reingeniería del diseño =====
+   Idea: un tarjetero. Arriba tu saldo total en una tarjeta de tinta; debajo, una tarjeta por cuenta (BCP, Interbank, Efectivo) que se desliza
+   Color: tinta azul noche para lo importante, cobalto como único acento, lima solo para "hoy puedes gastar"; verde y rojo para subir/bajar
+   Letra: Manrope en todo, con números tabulares
+   Forma: tarjetas flotantes con esquinas amplias, accesos rápidos en fila, barra inferior blanca con la sección activa marcada */
+:root{--bg:#f2f3f7;--card:#fff;--raised:#eef0f6;--tx:#0d1220;--tx2:#454c63;--mut:#6a7189;--ac:#2f54eb;--acs:#e8ecff;--ok:#12a150;--bad:#e5484d;--warn:#c27803;--info:#2f54eb;--line:rgba(13,18,32,.08);--onac:#fff;
+  --band:#0d1220;--band2:#1a2238;--bandtx:#f5f7ff;--bandmut:#9aa3bd;--acc:#2f54eb;--lime:#c8f560;--sh:0 1px 2px rgba(13,18,32,.04),0 8px 24px rgba(13,18,32,.06)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a0d16;--card:#131828;--raised:#1b2236;--tx:#eef1fb;--tx2:#aab2ca;--mut:#8890aa;--ac:#8399ff;--acs:#1c2547;--ok:#3ccf7e;--bad:#ff6b6f;--warn:#f0b33c;--info:#8399ff;--line:rgba(238,241,251,.09);--onac:#0a0d16;--band:#1b2236;--band2:#232c45;--bandtx:#f5f7ff;--bandmut:#9aa3bd;--acc:#8399ff;--sh:none}}
+:root[data-theme="dark"]{--bg:#0a0d16;--card:#131828;--raised:#1b2236;--tx:#eef1fb;--tx2:#aab2ca;--mut:#8890aa;--ac:#8399ff;--acs:#1c2547;--ok:#3ccf7e;--bad:#ff6b6f;--warn:#f0b33c;--info:#8399ff;--line:rgba(238,241,251,.09);--onac:#0a0d16;--band:#1b2236;--band2:#232c45;--bandtx:#f5f7ff;--bandmut:#9aa3bd;--acc:#8399ff;--sh:none}
+body{font-family:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);font-variant-numeric:tabular-nums}
+.big,.row>b,.tile b,#fm,.dt b,.top h1,.nav span{font-family:Manrope,system-ui,sans-serif}
+#app{padding:0 16px 116px}
+/* Encabezado: sin franja, sobre el fondo */
+.top{margin:0 0 12px;padding:16px 0 0;background:none;color:var(--tx);border-radius:0;align-items:flex-start}
+#app:has(> .hero) .top,.top:has(+ .gsbar.bad){margin-bottom:12px;padding-bottom:0;border-radius:0}
+.top h1{font-size:24px;font-weight:700;letter-spacing:-.02em;color:var(--tx);margin-top:2px}
+.top small{color:var(--mut)}.top .hi{font-size:13px;font-weight:500;text-transform:capitalize}
+.tright{display:flex;gap:8px;align-items:flex-start}
+.tbtn{gap:8px}.tbtn .bell,.tright>.bell{width:40px;height:40px;border-radius:14px}
+.bell{background:var(--card);border:1px solid var(--line);color:var(--tx2);box-shadow:var(--sh)}
+.bell:hover{background:var(--raised)}
+.bell i{border-color:var(--bg);background:var(--bad)}
+.bell.on{background:var(--ac);border-color:var(--ac);color:#fff}.bell.on:hover{background:var(--ac)}
+.gsbar,#app:has(> .hero) .gsbar{margin:0 0 12px;padding:0;background:none;color:var(--mut);border-radius:0}
+.gsbar.bad{margin:0 0 12px;padding:8px 12px;border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);background:var(--card);color:var(--bad);border-radius:14px}
+.gssm{color:var(--mut)!important}
+/* Saldo total: tarjeta de tinta */
+.card.hero,#app>.card.hero{margin:0 0 12px;border:0;border-radius:26px;padding:20px 20px 18px;background:radial-gradient(120% 140% at 100% 0%,#2a3a8f 0%,var(--band) 55%);color:var(--bandtx);box-shadow:0 12px 30px rgba(13,18,32,.22)}
+#app>.card.hero:not(:has(+ .card)){padding-bottom:18px;margin-bottom:12px}
+.hero small{color:var(--bandmut)}.hero small b{color:var(--bandtx)}
+.big{font-size:clamp(36px,11vw,46px);font-weight:700;letter-spacing:-.035em;margin:6px 0 6px}
+#app>.hero+.card{margin-top:0;box-shadow:var(--sh)}
+.vdb{background:rgba(255,255,255,.12)!important;color:var(--bandtx)!important}
+/* Cuentas */
+.accs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.acc{position:relative;text-align:left;border:0;border-radius:18px;padding:12px;background:var(--card);color:var(--tx);box-shadow:var(--sh);overflow:hidden;min-height:76px}
+.acc::before{content:"";position:absolute;left:12px;top:12px;width:22px;height:14px;border-radius:4px;background:var(--k)}
+.acc span{display:block;margin-top:20px;font-size:12px;color:var(--mut);font-weight:600}
+.acc b{display:block;font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc b.neg{color:var(--bad)}
+.acc.on{outline:2px solid var(--k)}
+/* Hoy puedes gastar */
+.today{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--band);color:var(--bandtx);border:0;border-radius:22px}
+.today small{display:block;color:var(--bandmut);font-size:12.5px}
+.today .mid{font-size:30px;font-weight:700;letter-spacing:-.03em;color:var(--lime);line-height:1.15;margin:2px 0}
+.today .rt{font-size:12.5px;color:var(--bandmut);max-width:46%;text-align:right}
+.today .rt b{display:block;color:var(--bandtx);font-weight:600}
+.today .rt.bad b{color:#ff9a9d}
+/* Accesos rápidos */
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 4px}
+.quick button{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;color:var(--tx2);font-size:11.5px;font-weight:600;padding:4px 0}
+.quick button span{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;background:var(--card);color:var(--ac);box-shadow:var(--sh)}
+/* Tarjetas y textos */
+.card{border-radius:22px;padding:16px;border:0;box-shadow:var(--sh)}
+h2{font-size:17px;font-weight:700;color:var(--tx);margin:24px 0 10px;letter-spacing:-.01em;display:flex;justify-content:space-between;align-items:baseline}
+h2 .lnk{font-size:13px;font-weight:600;color:var(--ac);text-decoration:none;padding:0}
+.mut{color:var(--mut)}
+.nav{margin:20px 0 10px}.nav button{border-radius:12px;background:var(--card);border:0;box-shadow:var(--sh)}.nav span{font-size:17px;font-weight:700;text-transform:capitalize}
+.grid3{gap:8px;background:none;border:0;border-radius:0;overflow:visible}
+.tile{border:0;border-radius:18px;box-shadow:var(--sh);padding:12px;background:var(--card)}
+.tile+.tile{border-left:0}.tile b{font-size:16px;font-weight:700;display:block;margin-top:2px}
+.item.due{grid-template-columns:46px minmax(0,1fr)}
+.dt{width:46px;height:50px;border-radius:14px;background:var(--acs);color:var(--ac);font-weight:600}
+.dt b{color:var(--ac);font-weight:700}
+.pill{border-radius:999px;background:var(--raised);border:0;font-weight:600}
+.pill.r{color:var(--ok);background:transparent;border:1.5px solid currentColor;border-radius:8px}
+.chip,.chips.one .chip{border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.chips .chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.chips.one{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:8px}.chips.one .chip{flex:none}
+.seg{border-radius:14px;padding:3px;background:var(--raised);border:0}
+.seg button{border-radius:11px;font-weight:600}
+.seg button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(13,18,32,.12)}
+.pri{border-radius:16px;background:var(--ac);color:#fff;font-weight:700}
+.pri:hover{background:color-mix(in srgb,var(--ac) 88%,#000)}
+.tip{border-radius:18px;background:var(--acs);color:var(--tx2)}
+.av{border-radius:16px;background:var(--raised)}
+.tog{border-radius:18px;border:0;box-shadow:var(--sh)}
+.bar{height:8px;border-radius:99px;background:var(--raised)}.bar i{border-radius:99px}
+.meter .f{background:var(--ac)}
+.cmp .m.sel .c i:first-child{background:var(--ok)!important}
+/* Barra inferior */
+.tabs{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:496px;margin:0 auto;border-radius:24px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 10px 30px rgba(13,18,32,.14);padding:6px}
+.tabs div{grid-template-columns:repeat(3,minmax(0,1fr)) 58px repeat(3,minmax(0,1fr))}
+.tabs button{color:var(--mut);padding:6px 0 4px;font-size:10.5px;font-weight:600;border-radius:16px}
+.tabs button b{display:grid;place-items:center;width:40px;height:28px;margin:0 auto 2px;border-radius:12px;color:inherit}
+.tabs button.on{color:var(--tx)}.tabs button.on b{background:var(--acs);color:var(--ac)}
+.tabs .plus{background:var(--ac);color:#fff;border-radius:18px;width:50px;height:50px;margin:0 auto;box-shadow:0 6px 16px color-mix(in srgb,var(--ac) 40%,transparent)}
+.sh{border-radius:26px 26px 0 0}
+.sh input,.cfi{border-radius:12px}
+#tip{border-radius:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.scn{margin:0 0 12px;border-radius:14px;background:var(--warn)}
+/* Topes */
+.tp{padding:10px 0;border-bottom:1px solid var(--line)}.tp:last-of-type{border-bottom:0}.tp:first-child{padding-top:0}
+.tp .row b{font-weight:700}.tp small{display:block;margin-top:6px;font-size:12px}
+.tprow{display:grid;grid-template-columns:1fr 120px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.tprow input{margin:0!important}
+/* Dona y listas de análisis */
+.dn{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:center}
+.donut{position:relative;width:132px;height:132px;border-radius:50%}
+.donut span{position:absolute;inset:22px;border-radius:50%;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.donut b{font-size:14px;font-weight:700}.donut small{font-size:11px;color:var(--mut)}
+.lg .row{font-size:13px;padding:3px 0}.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@media (max-width:380px){.dn{grid-template-columns:1fr;justify-items:center}.lg{width:100%}}
+/* Pagos: plan de deudas y fijos */
+.plan .mid{font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.1;margin:2px 0 4px;text-transform:capitalize}
+.plan .ex{display:flex;align-items:center;gap:8px;margin:12px 0 8px;font-size:14px}
+.plan .ex input{width:110px;margin:0!important}
+.res{background:var(--raised);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.5}
+.res b{font-weight:700}
+.ord{margin-top:8px}.ord .row{font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)}.ord .row:last-child{border:0}
+.seg.big2{margin:0 0 12px}
+.fx .row{align-items:center}
+.badge{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;background:var(--raised);color:var(--tx2)}
+.badge.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.badge.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.badge.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:0}
+.acc-ch .chip i{display:inline-block;width:10px;height:7px;border-radius:2px;margin-right:6px;vertical-align:1px}
+.tag{font-size:11px;font-weight:700;color:var(--mut);background:var(--raised);border-radius:6px;padding:1px 6px;margin-left:4px;white-space:nowrap}
+.steps{margin:8px 0 0;padding-left:20px;color:var(--tx2);font-size:13.5px;line-height:1.55}
+.ios{background:var(--raised);border-radius:16px;padding:10px 12px}
+.seg3 button{font-size:13px}
+.top .hi{text-transform:none}
+.plan .ex input{border:1px solid var(--line);background:var(--raised);color:var(--tx);border-radius:12px;padding:8px 10px;font:600 16px Manrope,system-ui,sans-serif}
+.lg .row span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.lg .row{gap:8px}
+@media (max-width:370px){.acc{padding:10px}.acc b{font-size:13px}.acc::before{left:10px;top:10px}.today{flex-direction:column;align-items:flex-start}.today .rt{max-width:none;text-align:left}.today .mid{font-size:28px}.quick button{font-size:10.5px}}
+.tbtn{display:flex;flex-direction:column;gap:8px}
+.avs{max-height:86dvh}
+.avg{border:1px solid var(--line);border-radius:16px;margin-bottom:8px;overflow:hidden;background:var(--card)}
+.avgh{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;background:none;color:var(--tx);padding:12px 14px;font:600 14px Manrope,system-ui,sans-serif;text-align:left}
+.avgh span{display:flex;align-items:center;gap:8px}.avgh b{min-width:22px;height:22px;border-radius:11px;background:var(--raised);font-size:12px;display:grid;place-items:center;padding:0 6px}
+.avgh .ic{width:16px;height:16px;color:var(--mut)}
+.avgh .nw{width:8px;height:8px;border-radius:50%;background:var(--ac);display:inline-block}
+.avg.open{background:var(--bg)}.avgb{padding:0 10px 10px}.avgb .av{background:var(--card)}
+.pri[disabled]{background:var(--raised);color:var(--mut);cursor:not-allowed;box-shadow:none}
+.cap .row{padding:5px 0;font-size:14px}.cap .row.t{border-top:1px solid var(--line);margin-top:4px;padding-top:9px;font-weight:700}
+.bk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.bk:last-child{border:0;padding-bottom:0}
+.bk b{font-size:15px}.bk .mut{grid-column:1/-1;font-size:12.5px}.bk .pill{grid-column:1/-1;justify-self:start;margin-top:4px}
+.tbtn .bell{width:36px!important;height:36px!important;border-radius:12px!important}
+.sh,#botm,#prop,#qas .in,.chips.one,.bq{scrollbar-width:none;-ms-overflow-style:none}.sh::-webkit-scrollbar,#botm::-webkit-scrollbar,#prop::-webkit-scrollbar,#qas .in::-webkit-scrollbar,.chips.one::-webkit-scrollbar,.bq::-webkit-scrollbar{display:none;width:0;height:0}
+.tbtn{flex-direction:row!important;gap:10px!important;align-items:center}.tbtn .bell{width:38px!important;height:38px!important}
+.top>.tbtn{margin-top:19px!important}
+
+/* Campana a 320 px: Reconocer, Editar y Descartar caben en una fila sin salirse de la tarjeta */
+.sh .av.pq>div{min-width:0;flex:1}
+@media (max-width:360px){.pqb{gap:4px}.pqb .pill{padding:6px 8px;font-size:12.5px}.pqb .pill .ic{width:14px;height:14px}}
+</style>
 </head>
 <body>
 <div id="app"></div>
@@ -428,7 +576,7 @@ function gsFromRows(r){const b=blank(),G={};
   st=norm({cfg:{...b.cfg,s0:+r.s0||0,ok:true,lim},cats,goals:[],mov});st.ts=Date.now();
   try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}sync();gsPend(true)}
 function gsRows(){return st.mov.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id-b.id).map(v=>[
-  String(v.id),v.d,v.t==='I'?'Ingreso':'Gasto',v.c,String(v.x||''),v.m,v.s==='R'?'Real':'Planeado',
+  String(v.id),v.d,v.t==='I'?'Ingreso':v.t==='T'?'Entre cuentas':'Gasto',v.c,String(v.x||''),v.m,v.s==='R'?'Real':'Planeado',
   v.u!==undefined?v.u:'',v.u!==undefined?v.r:'',String(v.n||'')])}
 // Aplica los datos guardados en la hoja (vienen de otro navegador o dispositivo) sin cambiar su fecha.
 function gsApply(state,ts){st=norm(JSON.parse(state));st.ts=ts;try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}sync();gsPend(false)}
@@ -526,7 +674,7 @@ async function doExport(){
   }catch(e){xpMsg='No se pudo exportar.'}
 }
 
-const net=v=>v.t==='I'?v.m:-v.m;
+const net=v=>v.t==='I'?v.m:v.t==='T'?0:-v.m;
 const inM=ym=>st.mov.filter(v=>v.d.slice(0,7)===ym);
 const sum=(a,t)=>a.filter(v=>v.t===t).reduce((s,v)=>s+v.m,0);
 const saldoReal=()=>st.cfg.s0+st.mov.filter(v=>v.s==='R').reduce((a,v)=>a+net(v),0);
@@ -553,7 +701,7 @@ function build(){const f=ui.f,S=serie(f);
   let gid=Date.now();while(st.mov.some(v=>(v.id>=gid-130&&v.id<gid+130)||v.g===gid))gid+=260;
   const name=f.x.trim()||((f.c==='Ahorro'&&f.a&&gname(f.a))||f.c),deu=f.t==='G'&&f.c==='Deudas',out=[];
   for(let k=0;k<S.n;k++)out.push({id:gid+k,g:(S.n>1||deu)?gid:undefined,n:name,t:f.t,c:f.c,a:(f.t==='G'&&f.c==='Ahorro'&&f.a)?f.a:undefined,d:addMD(S.d0,k),m:Math.round(S.m*100)/100,u:isUsd(f)?S.usd:undefined,r:isUsd(f)?st.cfg.fx.r:undefined,s:S.n===1?f.s:'P',x:deu&&S.b>1?name+' · cuota '+(S.a+k)+'/'+S.b:name});
-  out.forEach(o=>st.mov.push(o));return '';}
+  out.forEach(o=>{if(f.ac&&f.t!=='T')o.ac=f.ac;st.mov.push(o)});return '';}
 function onb(){return `<div class="card"><b>Empieza en 3 pasos</b><p class="mut" style="line-height:1.6">1. Indica cuánto dinero tienes hoy.<br>2. Agrega tu sueldo con «Cada mes» para proyectarlo.<br>3. Agrega tus gastos fijos y tus deudas en cuotas.</p><div class="row"><button class="pill" data-a="set">Ajustes</button><button class="pill" data-a="open" data-v="I">+ Ingreso</button><button class="pill" data-a="open" data-v="G">+ Gasto</button></div></div>`}
 
 function avisos(){
@@ -833,7 +981,7 @@ function act(a,v){const v0=v;
   else if(a==='avx'){ui.av=false;if(!gs.boot){gs.boot=true;gsLoadNow()}}
   else if(a==='open')openSheet(v);
   else if(a==='pqok'){const p=pq.find(x=>x.id===v);if(p&&!pqDone(p.id)){let id=Date.now();while(st.mov.some(x=>x.id===id))id++;const x=(p.x||p.o)+(p.mo==='USD'?' (US$ '+(+p.m).toFixed(2)+')':'');
-    st.mov.push({id,n:p.x||p.o,t:p.t,c:pqCat(p),d:p.d||todayS(),m:pqMonto(p),s:'R',x,src:p.id,pa:Date.now()});ackAdd(p.id);ui.mes=(p.d||todayS()).slice(0,7);save();pqToast('Reconocido: '+x+' · '+money(pqMonto(p)))}}
+    st.mov.push({id,ac:window.acFrom?acFrom(p.o):undefined,n:p.x||p.o,t:p.t,c:pqCat(p),d:p.d||todayS(),m:pqMonto(p),s:'R',x,src:p.id,pa:Date.now()});ackAdd(p.id);ui.mes=(p.d||todayS()).slice(0,7);save();pqToast('Reconocido: '+x+' · '+money(pqMonto(p)))}}
   else if(a==='ingok'){ackAdd(v);save()}
   else if(a==='inged'){const w=st.mov.find(x=>String(x.id)===v0);if(w){ui.av=false;ui.me={id:w.id,t:w.t,m:String(w.m),x:w.x,d:w.d,c:w.c,s:w.s,sc:'one',u:false,n:0}}}
   else if(a==='pqno'){const p=pq.find(x=>x.id===v);if(p&&(p.p||ui.arm==='pq'+v)){ackAdd(v);ui.arm=null;save()}else ui.arm='pq'+v}
@@ -951,6 +1099,282 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 if(gs.on&&!ui.av){gs.boot=true;gsLoadNow()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&gs.on&&!gs.busy&&Date.now()-(gs.tried||0)>60000)gsRun()});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+<script>
+/* ===== Mis Finanzas Dev v3: nuevo diseño + cuentas, topes, metas, plan de deudas, análisis, fijos y atajo del iPhone =====
+   Se carga después del código de producción y reemplaza solo las pantallas; los cálculos de siempre se reutilizan. */
+{
+Object.assign(ICN,{
+  swap:'<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  minus:'<path d="M5 12h14"/>',
+  plus2:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  cam:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'});
+const ACS=['Bancos','Efectivo'],ACC={Bancos:'#2f54eb',Efectivo:'#0f9d8a',Ahorrado:'#d97706'};
+window.ACS=ACS;window.ACC=ACC;
+window.acFrom=o=>{o=String(o||'').toLowerCase();return /efectivo/.test(o)?'Efectivo':'Bancos'};
+const acOf=v=>v.ac==='Efectivo'?'Efectivo':'Bancos';window.acOf=acOf;
+const acs0=()=>{const a=st.cfg.acs;if(a&&typeof a==='object')return {Bancos:a.Bancos!=null?+a.Bancos||0:(+a.BCP||0)+(+a.Interbank||0),Efectivo:+a.Efectivo||0};return {Bancos:+st.cfg.s0||0,Efectivo:0}};
+function saldoCta(ac){let s=acs0()[ac]||0;st.mov.forEach(v=>{if(v.s!=='R')return;if(v.t==='T'){if(acOf(v)===ac)s-=v.m;if(acOf({ac:v.ac2})===ac)s+=v.m}else if(acOf(v)===ac)s+=v.t==='I'?v.m:-v.m});return Math.round(s*100)/100}
+window.saldoCta=saldoCta;
+const DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const acChips=(lb,a,val)=>`<span class="lb">${lb}</span><div class="chips acc-ch">${ACS.map(x=>`<button class="chip ${val===x?'on':''}" data-a="${a}" data-v="${x}"><i style="background:${ACC[x]}"></i>${x}</button>`).join('')}</div>`;
+const strip=(s,h)=>s.startsWith(h)?s.slice(h.length):s;
+
+/* ---------- Encabezado ---------- */
+head=function(){const n=avisos().length+pqList().length+ingList().length,d=new Date();
+  return `<div class="top"><div><small class="hi">${cap(DIAS[d.getDay()])} ${d.getDate()} de ${MES[d.getMonth()]}</small><h1>Mis Finanzas</h1><small id="gssm" class="gssm">${gsSm()}</small></div>
+  <div class="tbtn"><button class="bell" data-a="av" aria-label="Notificaciones">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell${ui.vd?' on':''}" data-a="cal" aria-label="${ui.vd?'Viendo el saldo al '+fd(ui.vd)+'. Cambiar fecha':'Ver saldo a una fecha'}">${I('cal')}</button><button class="bell${ui.tab==='mant'?' on':''}" data-a="tab" data-v="mant" aria-label="Ajustes">${I('gear')}</button></div></div>`+gsBar()};
+
+/* ---------- Topes (idea 2) ---------- */
+function topeRows(ym,max){const MR=mes(ym,true);
+  const L=Object.keys(LIM).filter(c=>CATS.G.includes(c)&&c!=='Ahorro'&&c!=='Deudas').map(c=>({c,x:MR.c(c),l:LIM[c]})).sort((a,b)=>b.x/b.l-a.x/a.l);
+  return (max?L.slice(0,max):L).map(o=>{const r=o.x/o.l,col=r>1?'var(--bad)':r>=.8?'var(--warn)':'var(--ok)';
+    return `<div class="tp"><div class="row"><span>${esc(o.c)}</span><span class="mut"><b class="${r>1?'neg':''}" style="color:${r>1?'var(--bad)':'var(--tx)'}">${money(o.x)}</b> de ${money(o.l)}</span></div><div class="bar"><i style="width:${Math.min(100,r*100)}%;background:${col}"></i></div><small class="mut">${r>1?'<span class="neg">Te pasaste por '+money(o.x-o.l)+'</span>':'Te quedan '+money(o.l-o.x)}${r>=.8?' · te avisé en la campana y por Telegram':''}</small></div>`}).join('')}
+function topeSheet(){return `<div class="ov" data-a="tpx"></div><div class="sh"><h3>Topes del mes por categoría</h3><div class="mut" style="margin-bottom:6px">Deja vacío para no ponerle tope. Te aviso en la campana y por Telegram al llegar al 80% y al pasarte.</div>${Object.keys(ui.tp).map(c=>`<div class="tprow"><span>${esc(c)}</span><input data-tp="${esc(c)}" inputmode="decimal" placeholder="Sin tope" value="${esc(ui.tp[c])}"></div>`).join('')}<button class="pri" data-a="tpsave">Guardar topes</button></div>`}
+
+/* ---------- Inicio ---------- */
+function upcoming(cm,n){return st.mov.filter(v=>v.t==='G'&&CUOTAS.includes(v.c)&&v.s==='P'&&v.d.slice(0,7)<=cm).sort((a,b)=>a.d<b.d?-1:1).slice(0,n)}
+function dueItem(v){const d=dd(v.d);return `<div class="item due"><span class="dt"><b>${+v.d.slice(8)}</b>${MES[+v.d.slice(5,7)-1]}</span><div class="dueb"><div class="row"><div>${esc(v.x)}<div class="mut">${esc(v.c)} · ${acOf(v)} · ${d<0?'<span class="neg">vencida</span>':d===0?'vence hoy':'en '+d+' días'}</div></div><b>${money(v.m)}</b></div>${st.mov.filter(x=>x.ab&&x.pid===v.id).map(x=>`<div class="row mut" style="margin-top:6px"><span>Abonaste ${money(x.m)} el ${fd(x.d)}</span><button class="lnk" data-a="abdel" data-v="${x.id}">${ui.arm==='ab'+x.id?'¿Seguro? Toca otra vez':'Quitar abono'}</button></div>`).join('')}<div style="display:flex;gap:8px;margin-top:8px"><button class="pill" data-a="tog" data-v="${v.id}">Ya pagué</button>${NOPAR.includes(v.c)?'':`<button class="pill" data-a="ppo" data-v="${v.id}">Pago parcial</button>`}</div></div></div>`}
+function home3(){
+  const ym=ui.mes,M=mes(ym,true),MP=mes(ym),n=M.ing-M.gas,cm=todayS().slice(0,7),sr=saldoReal();
+  const pi=MP.ing-M.ing,pg=MP.gas-M.gas,pend=x=>x>.005?`<span class="mut" style="display:block;font-size:10.5px;margin-top:2px">+${money(x)} pendiente</span>`:'';
+  const hero=ui.vd?`<div class="card hero"><small>Saldo al ${fd(ui.vd)} · con lo planeado hasta ese día</small><div class="big">${money(saldoAl(ui.vd).proy)}</div><small>Saldo real hoy: <b>${money(sr)}</b></small><div style="display:flex;gap:8px;margin-top:12px"><button class="pill vdb" data-a="cal">${I('cal')} Cambiar fecha</button><button class="pill vdb" data-a="vdx">Volver a hoy</button></div></div>`
+    :`<div class="card hero"><small>Saldo total hoy</small><div class="big">${money(sr)}</div><small>A fin de ${ml(ym)}, si se cumple lo planeado: <b>${money(cierre(ym))}</b></small></div>`;
+  const accs=`<div class="accs">${ACS.map(a=>{const s=saldoCta(a);return `<button class="acc" style="--k:${ACC[a]}" data-a="acf" data-v="${a}" aria-label="Ver movimientos de ${a}"><span>${a}</span><b class="${s<0?'neg':''}">${money(s)}</b></button>`}).join('')}<button class="acc" style="--k:${ACC.Ahorrado}" data-a="tab" data-v="sav" aria-label="Ver mis metas de ahorro"><span>Ahorrado</span><b>${money(savTot())}</b></button></div>`;
+  let today='';if(!ui.vd){const L=libre(),bad=L.ritmo>L.porDia+.005;
+    today=`<div class="card today"><div><small>Hoy puedes gastar</small><div class="mid">${money(L.free>0?L.porDia:0)}</div><small>${money(L.free)} libres ÷ ${L.left} día${L.left>1?'s':''}</small></div>${L.ritmo>0?`<div class="rt ${bad?'bad':''}"><b>${bad?'Vas rápido':'Vas bien'}</b>gastas ${money(L.ritmo)} al día${bad&&L.dura!=null?'; te alcanza para '+L.dura+' día'+(L.dura===1?'':'s'):''}</div>`:''}</div>`}
+  const quick=`<div class="quick"><button data-a="open" data-v="G"><span>${I('minus')}</span>Gasto</button><button data-a="open" data-v="I"><span>${I('plus2')}</span>Ingreso</button><button data-a="opent"><span>${I('swap')}</span>Entre cuentas</button><button data-a="cal"><span>${I('cal')}</span>Saldo a fecha</button></div>`;
+  const tp=topeRows(ym,3),up=upcoming(cm,4);
+  return head()+(st.mov.length?'':onb())+hero+accs+today+quick+nav(ym)+
+  `<div class="grid3"><div class="tile"><span class="mut">Ingresos</span><b class="pos">${money(M.ing)}</b>${pend(pi)}</div><div class="tile"><span class="mut">Gastos</span><b class="neg">${money(M.gas)}</b>${pend(pg)}</div><div class="tile"><span class="mut">Neto real</span><b class="${n<0?'neg':'pos'}">${money(n)}</b></div></div>`+
+  (tp?`<h2>Topes del mes <button class="lnk" data-a="tab" data-v="plan">Ver todos</button></h2><div class="card">${tp}</div>`:'')+
+  `<h2>Próximos pagos <button class="lnk" data-a="tab" data-v="debt">Ver pagos</button></h2><div class="card">${up.length?up.map(dueItem).join(''):'<span class="mut">No hay pagos pendientes este mes.</span>'}</div>`+
+  (st.mov.length?`<h2>Lo que veo en tus datos</h2>${insHtml(insights(ym),2)}`:'');
+}
+
+/* ---------- Movimientos (con cuentas y pases entre cuentas) ---------- */
+function movs3(){
+  const l=st.mov.filter(v=>(ui.filt==='all'||v.s===ui.filt)&&(ui.allm||v.d.slice(0,7)===ui.mes)&&(!ui.acf||acOf(v)===ui.acf||v.ac2===ui.acf)).sort((a,b)=>{const ma=a.d.slice(0,7),mb=b.d.slice(0,7);if(ma!==mb)return ma<mb?1:-1;return a.d<b.d?-1:a.d>b.d?1:a.id-b.id});
+  let h=head()+(ui.allm?'':nav(ui.mes))+'<div class="chips one">'+[['all','Todos'],['P','Planeados'],['R','Reales']].map(([k,t])=>`<button class="chip ${ui.filt===k?'on':''}" data-a="filt" data-v="${k}">${t}</button>`).join('')+`<button class="chip ${ui.allm?'on':''}" data-a="allm">Todos los meses</button></div>`
+   +'<div class="chips one acc-ch">'+[['','Todas las cuentas'],...ACS.map(a=>[a,a])].map(([k,t])=>`<button class="chip ${(ui.acf||'')===k?'on':''}" data-a="acf2" data-v="${k}">${k?`<i style="background:${ACC[k]}"></i>`:''}${t}</button>`).join('')+'</div>',last='';
+  if(ui.acf)h+=`<div class="card" style="display:flex;justify-content:space-between;align-items:center"><span><span class="dot" style="background:${ACC[ui.acf]}"></span>Saldo en ${ui.acf}</span><b>${money(saldoCta(ui.acf))}</b></div>`;
+  l.forEach(v=>{const ym=v.d.slice(0,7);if(ym!==last){if(last)h+='</div>';h+=`<h2>${cap(ml(ym))}</h2><div class="card">`;last=ym}
+    const T=v.t==='T';
+    h+=`<div class="item due"><span class="dt"><b>${+v.d.slice(8)}</b>${MES[+v.d.slice(5,7)-1]}</span><div class="dueb"><div class="row"><div>${esc(v.x)}<div class="mut">${T?`${acOf(v)} → ${esc(v.ac2||'')} · no cuenta como gasto`:`${esc(v.c)}${v.a&&gname(v.a)?' → '+esc(gname(v.a)):''} · ${acOf(v)}${v.u?' · US$ '+v.u.toFixed(2)+' (TC '+v.r+')':''}`}</div></div><b class="${T?'':v.t==='I'?'pos':'neg'}">${T?'⇄ ':v.t==='I'?'+':'-'}${money(v.m)}</b></div><div class="acts">${T?'':`<button class="pill ${v.s==='R'?'r':''}" data-a="tog" data-v="${v.id}">${v.sim?(v.t==='I'?'Cobrado':'Pagado')+' · escenario':v.s==='R'?'Real':'Planeado · Marcar real'}</button><button class="pill" data-a="medit" data-v="${v.id}">Editar</button>`}<button class="lnk" data-a="del" data-v="${v.id}">${ui.arm===v.id?'¿Seguro? Toca otra vez':(v.ab?'Eliminar abono':'Eliminar')}</button>${v.g&&cnt(v.g)>1?` <button class="lnk" data-a="dels" data-v="${v.g}">${ui.arm==='s'+v.g?'¿Seguro? Toca otra vez':'Eliminar serie ('+cnt(v.g)+')'}</button>`:''}</div></div></div>`});
+  if(last)h+='</div>';
+  if(!l.length)h+='<div class="card"><span class="mut">'+(st.mov.length?'No hay movimientos con este filtro.':'Aún no hay movimientos. Usa el botón + para agregar ingresos, gastos o cuotas.')+'</span></div>';
+  return h+`<button class="lnk" data-a="reset">${ui.arm==='reset'?'¿Seguro? Toca otra vez para borrar todo':'Borrar todos mis datos'}</button>`;
+}
+function trSheet(){const f=ui.f;return `<div class="ov" data-a="close"></div><div class="sh"><h3>Nuevo movimiento</h3>${segT()}
+  <input id="fm" inputmode="decimal" placeholder="S/ 0.00" value="${esc(f.m)}">${acChips('Sale de','fac',f.ac)}${acChips('Entra a','fac2',f.ac2)}
+  <input id="fx" placeholder="Descripción (ej. Retiro de cajero)" value="${esc(f.x)}"><span class="lb">Fecha</span><input id="fd" type="date" value="${esc(f.d)}">
+  <div class="sum">No cuenta como gasto ni como ingreso: solo mueve tu dinero de una cuenta a otra.</div><div id="err"></div><button class="pri" data-a="trsave">Guardar</button></div>`}
+const segT=()=>{const t=ui.f.t;return `<div class="seg seg3"><button class="${t==='G'?'on':''}" data-a="tipo" data-v="G">Gasto</button><button class="${t==='I'?'on':''}" data-a="tipo" data-v="I">Ingreso</button><button class="${t==='T'?'on':''}" data-a="tipo" data-v="T">Entre cuentas</button></div>`};
+
+/* ---------- Análisis (ideas 2 y 6) ---------- */
+const PAL=['#2f54eb','#0f9d8a','#d97706','#e5484d','#7c8db5','#b6bfd3'];
+function donut(ym){const M=mes(ym,true),L=CATS.G.filter(c=>c!=='Ahorro').map(c=>[c,M.c(c)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),T=L.reduce((a,x)=>a+x[1],0);
+  if(!T)return '<h2>En qué se fue tu dinero</h2><div class="card"><span class="mut">Aún no hay gastos reales este mes.</span></div>';
+  const top=L.slice(0,5),rest=L.slice(5).reduce((a,x)=>a+x[1],0);if(rest>0)top.push(['Resto',rest]);
+  let acc=0;const seg=top.map((x,i)=>{const a=acc/T*100;acc+=x[1];return `${PAL[i]} ${a.toFixed(2)}% ${(acc/T*100).toFixed(2)}%`}).join(',');
+  return `<h2>En qué se fue tu dinero</h2><div class="card dn"><div class="donut" style="background:conic-gradient(${seg})" role="img" aria-label="Gastos reales por categoría"><span><b>${money(T)}</b><small>gastado</small></span></div><div class="lg">${top.map((x,i)=>`<div class="row"><span><i style="background:${PAL[i]}"></i>${esc(x[0])}</span><span>${money(x[1])} <span class="mut">${pc(x[1]/T)}</span></span></div>`).join('')}</div></div>`}
+function vsPrev(ym){const A=mes(ym,true),B=mes(addM(ym,-1),true),L=CATS.G.filter(c=>c!=='Ahorro').map(c=>({c,a:A.c(c),b:B.c(c)})).filter(o=>o.a||o.b).sort((x,y)=>Math.abs(y.a-y.b)-Math.abs(x.a-x.b)).slice(0,6);
+  if(!L.length)return '';const cur=ym===todayS().slice(0,7);
+  return `<h2>Frente a ${ml(addM(ym,-1))}</h2><div class="card">${L.map(o=>{const d=o.a-o.b;return `<div class="item row"><span>${esc(o.c)}<span class="mut" style="display:block;font-size:12px">${money(o.b)} → ${money(o.a)}</span></span><b class="${d>0?'neg':d<0?'pos':''}">${d>0?'▲ ':d<0?'▼ ':''}${money(Math.abs(d))}</b></div>`}).join('')}${cur?'<div class="mut" style="margin-top:8px;font-size:12px">El mes está en curso: es normal que aún vaya por debajo.</div>':''}</div>`}
+const HORM=25;
+function hormiga(ym){const L=mes(ym,true).ms.filter(v=>v.t==='G'&&v.m<=HORM&&!FIJOS.includes(v.c));if(!L.length)return '';
+  const T=L.reduce((a,v)=>a+v.m,0),G={};L.forEach(v=>{const k=(v.n||v.x||v.c).trim();(G[k]=G[k]||{k,n:0,m:0});G[k].n++;G[k].m+=v.m});
+  const top=Object.values(G).sort((a,b)=>b.m-a.m).slice(0,4),cm=todayS().slice(0,7),t=new Date(),dim=new Date(+ym.slice(0,4),+ym.slice(5),0).getDate(),f=ym===cm?dim/t.getDate():1;
+  return `<h2>Gastos hormiga</h2><div class="card"><div class="row"><span>${L.length} compras de hasta ${money(HORM)}</span><b class="neg">${money(T)}</b></div><div class="mut" style="margin:4px 0 8px">Gastos chicos que juntos pesan. A este ritmo serían ≈ <b>${money(T*f*12)}</b> al año.</div>${top.map(o=>`<div class="item row"><span>${esc(o.k)} <span class="tag">× ${o.n}</span></span><b>${money(o.m)}</b></div>`).join('')}</div>`}
+function plan3(){const ym=ui.mes,h=head(),nv=nav(ym);let s=strip(strip(plan(),h),nv);
+  const i=s.indexOf('<h2>Sobres del mes');if(i>0){const j=s.indexOf('<div class="tip">',i);s=s.slice(0,i)+(j>0?s.slice(j):'')}
+  const tp=topeRows(ym);
+  return h+nv+`<h2>Topes por categoría</h2><div class="card">${tp||'<span class="mut">Aún no tienes topes. Ponle uno a las categorías donde más se te va el dinero.</span>'}<button class="pill" style="margin-top:12px" data-a="tpe">Editar topes</button></div>`+donut(ym)+vsPrev(ym)+hormiga(ym)+s}
+
+/* ---------- Pagos: plan de deudas (5) y fijos (7) ---------- */
+function debtSched(){const cm=todayS().slice(0,7);return debtRows().filter(r=>r.pend>.005).map(r=>{const by={};debItems(r.id).filter(v=>v.s==='P').forEach(v=>{const k=v.d.slice(0,7)<cm?cm:v.d.slice(0,7);by[k]=(by[k]||0)+v.m});return {id:r.id,k:r.k,rem:r.pend,by,tea:+((st.cfg.tea||{})[r.id])||0}})}
+function simDeudas(D0,ex,mode){const cm=todayS().slice(0,7),D=D0.map(d=>({...d,fin:null}));let ym=cm,k=0,fin=cm;
+  while(D.some(d=>d.rem>.005)&&k<240){let pool=ex;
+    D.forEach(d=>{const due=d.by[ym]||0;if(d.rem>.005){const p=Math.min(due,d.rem);d.rem-=p;pool+=due-p}else pool+=due});
+    const ord=D.filter(d=>d.rem>.005).sort(mode==='I'?(a,b)=>b.tea-a.tea||a.rem-b.rem:(a,b)=>a.rem-b.rem);
+    for(const d of ord){if(pool<=.005)break;const p=Math.min(pool,d.rem);d.rem-=p;pool-=p}
+    D.forEach(d=>{if(d.rem<=.005&&!d.fin)d.fin=ym});fin=ym;ym=addM(ym,1);k++}
+  return {fin,D}}
+const mdiff=(a,b)=>(+a.slice(0,4)-+b.slice(0,4))*12+(+a.slice(5)-+b.slice(5));
+function planRes(){const D=debtSched();if(!D.length)return '';const ex=Math.max(0,parseFloat(String(ui.dx||'').replace(',','.'))||0),mode=ui.dm2==='I'?'I':'S';
+  const base=simDeudas(D,0,mode),S=simDeudas(D,ex,mode),gain=mdiff(base.fin,S.fin);
+  return `<div class="res">${ex>0?`Pagando <b>${money(ex)}</b> extra al mes terminarías en <b>${cap(ml(S.fin))}</b>${gain>0?`, <b>${gain} mes${gain>1?'es':''} antes</b>.`:'. Con ese monto no alcanzas a adelantar un mes completo.'}`:'Escribe cuánto podrías pagar de más cada mes.'}</div>
+  <div class="ord">${S.D.slice().sort((a,b)=>(a.fin||'9')<(b.fin||'9')?-1:1).map((d,i)=>`<div class="row"><span>${i+1}. ${esc(d.k)}${d.tea?` <span class="tag">TEA ${d.tea}%</span>`:''}</span><span class="mut">termina <b style="color:var(--tx)">${d.fin?cap(ml(d.fin)):'—'}</b></span></div>`).join('')}</div>`}
+function planDeudas(){const D=debtSched();if(!D.length)return '';const mode=ui.dm2==='I'?'I':'S',base=simDeudas(D,0,mode),tot=D.reduce((a,d)=>a+d.rem,0);
+  return `<div class="card plan"><small class="mut">Libre de deudas en</small><div class="mid">${cap(ml(base.fin))}</div><div class="mut">Te faltan ${money(tot)} en ${D.length} deuda${D.length>1?'s':''}, con tus cuotas de hoy.</div>
+  <div class="ex"><span>Si pago extra al mes</span><input id="dxi" inputmode="decimal" placeholder="S/ 0.00" value="${esc(ui.dx||'')}"></div>
+  <div id="dxr">${planBelow()}</div></div>`}
+function planBelow(){const ex=parseFloat(String(ui.dx||'').replace(',','.'))||0;if(!(ex>0))return '';const mode=ui.dm2==='I'?'I':'S',sinT=debtSched().some(d=>!d.tea);
+  return `<div class="seg" style="margin-bottom:10px"><button class="${mode==='S'?'on':''}" data-a="dmode" data-v="S">Primero la más chica</button><button class="${mode==='I'?'on':''}" data-a="dmode" data-v="I">Primero la de más interés</button></div>${planRes()}
+  <div class="mut" style="margin-top:10px;font-size:12px">${mode==='S'?'Bola de nieve: terminas una rápido y su cuota pasa a la siguiente; motiva.':'Avalancha: atacas la tasa más alta primero; ahorras más intereses.'+(sinT?' Agrega la TEA en «Editar» de cada deuda para ordenarlas bien.':'')} Tus cuotas ya incluyen intereses: adelantar pagos puede reducirlos, confírmalo con tu banco.</div>`}
+function fijos(){const td=todayS(),cm=td.slice(0,7),G={};
+  st.mov.filter(v=>v.t==='G'&&(v.c==='Suscripciones'||v.c==='Servicios'||v.c==='Hogar'&&v.g||(v.g&&cnt(v.g)>1&&v.c!=='Deudas'&&v.c!=='Ahorro'))).forEach(v=>{const k=v.g?'g'+v.g:'n'+(v.n||v.x).toLowerCase();(G[k]=G[k]||{k:v.n||v.x,c:v.c,it:[]}).it.push(v)});
+  const L=Object.values(G).map(o=>{const it=o.it.sort((a,b)=>a.d<b.d?-1:1),nx=it.find(v=>v.s==='P'&&v.d>=td)||it.find(v=>v.s==='P'),act=it.some(v=>v.d.slice(0,7)>=cm);return {...o,m:(it.find(v=>v.d.slice(0,7)===cm)||it[it.length-1]).m,nx,act,ac:acOf(it[it.length-1])}}).filter(o=>o.act).sort((a,b)=>(a.nx?a.nx.d:'9')<(b.nx?b.nx.d:'9')?-1:1);
+  const tot=L.reduce((a,o)=>a+o.m,0),sus=L.filter(o=>o.c==='Suscripciones').reduce((a,o)=>a+o.m,0);
+  // Parecen fijos: el mismo gasto real en 2 o más meses distintos, fuera de las categorías de arriba
+  const seen={};st.mov.filter(v=>v.t==='G'&&v.s==='R'&&!v.g&&!FIJOS.includes(v.c)&&v.c!=='Hogar').forEach(v=>{const k=(v.n||v.x).toLowerCase();(seen[k]=seen[k]||{k:v.n||v.x,ms:new Set(),m:0,n:0});seen[k].ms.add(v.d.slice(0,7));seen[k].m+=v.m;seen[k].n++});
+  const det=Object.values(seen).filter(o=>o.ms.size>=2&&o.n<=o.ms.size+1).slice(0,4);
+  return `<div class="card plan"><small class="mut">Pagas al mes en fijos y suscripciones</small><div class="mid">${money(tot)}</div><div class="mut">≈ ${money(tot*12)} al año · suscripciones: ${money(sus)} al mes</div></div>
+  <h2>Próximos cobros</h2><div class="card fx">${L.length?L.map(o=>o.nx?`<div class="item due"><span class="dt"><b>${+o.nx.d.slice(8)}</b>${MES[+o.nx.d.slice(5,7)-1]}</span><div class="dueb"><div class="row"><div>${esc(o.k)}<div class="mut">${esc(o.c)} · ${o.ac} · cada mes</div></div><b>${money(o.m)}</b></div></div></div>`:`<div class="item row"><span>${esc(o.k)}<span class="mut" style="display:block">${esc(o.c)} · sin próximos cobros programados</span></span><b>${money(o.m)}</b></div>`).join(''):'<span class="mut">Aún no tienes pagos fijos. Regístralos con «Cada mes».</span>'}</div>
+  ${det.length?`<h2>Parecen pagos fijos</h2><div class="card">${det.map(o=>`<div class="item row"><span>${esc(o.k)}<span class="mut" style="display:block">aparece en ${o.ms.size} meses</span></span><b>${money(o.m/o.n)}</b></div>`).join('')}<div class="mut" style="margin-top:8px;font-size:12px">Si de verdad se repiten, regístralos con «Cada mes» para que la app los proyecte.</div></div>`:''}
+  <div class="tip" style="margin-top:12px">Revisa una vez al mes tus suscripciones: cancelar una que no usas es el ahorro más rápido.</div>`}
+function pagos3(){const h=head(),seg=`<div class="seg big2"><button class="${ui.pg!=='F'?'on':''}" data-a="pgt" data-v="D">Deudas</button><button class="${ui.pg==='F'?'on':''}" data-a="pgt" data-v="F">Fijos y suscripciones</button></div>`;
+  if(ui.pg==='F')return h+seg+fijos();return h+seg+planDeudas()+strip(debts(),h)}
+
+/* ---------- Metas (idea 4) ---------- */
+function metaEstado(g,x){const need=g.t-x.r,rest=Math.max(0,need-x.p),n=g.d?dd(g.d):null,mo=g.d?Math.max(1,Math.round((new Date(g.d)-new Date(todayS()))/2629800000)):0;
+  const cm=todayS().slice(0,7),ult=[1,2,3].map(k=>addM(cm,-k)),avg=ahMov(g.id).filter(v=>v.s==='R'&&ult.includes(v.d.slice(0,7))).reduce((a,v)=>a+v.m,0)/3,por=mo?rest/mo:0;
+  if(x.r>=g.t)return {k:'ok',t:'Lograda',d:'¡Llegaste a tu meta!'};
+  if(rest<=.005)return {k:'ok',t:'A tiempo',d:'Con lo que ya programaste llegas a la meta.'};
+  if(g.d&&n<0)return {k:'bad',t:'Atrasada',d:'La fecha ya pasó y te faltan '+money(rest)+'.',por:rest,mo:1};
+  if(!g.d)return {k:'',t:'Sin fecha',d:'Te faltan '+money(rest)+'. Ponle una fecha para calcular cuánto separar.'};
+  if(avg+.005>=por)return {k:'ok',t:'A tiempo',d:'Vienes aportando '+money(avg)+' al mes y necesitas '+money(por)+'.',por,mo};
+  return {k:'warn',t:'Atrasada',d:'Necesitas '+money(por)+' al mes hasta el '+fd(g.d)+'; vienes aportando '+money(avg)+'.',por,mo}}
+/* Capacidad de ahorro: mira tus últimos 3 meses completos (solo lo real) y reparte lo que te sobra */
+const FIJ2=['Servicios','Suscripciones','Hogar','Deudas'];
+function capAhorro(){const cm=todayS().slice(0,7),ms=[1,2,3].map(k=>addM(cm,-k)).filter(m=>mes(m,true).ing>0);if(!ms.length)return null;
+  const avg=f=>ms.reduce((a,m)=>a+f(mes(m,true)),0)/ms.length;
+  const ing=avg(M=>M.ing),fij=avg(M=>FIJ2.reduce((a,c)=>a+M.c(c),0)),gas=avg(M=>M.gas-M.aho),vari=gas-fij,aho=avg(M=>M.aho),sobra=ing-gas;
+  const sug=Math.max(0,Math.floor(sobra*.8/10)*10),em=st.goals.find(g=>/emergencia|colch/i.test(g.n)),emT=Math.round(gas*3/100)*100,emH=em?ahSum(ahMov(em.id)).r:0,emOk=emH>=emT;
+  const parts=emOk?[['libre','Ahorro a largo plazo',.4,'Dinero que no tocas: para invertir o para tu futuro.'],['metas','Tus metas (viajes, gustos)',.6,'Repártelo entre tus metas activas.']]
+    :[['emer','Fondo de emergencia',.5,`Hasta juntar 3 meses de gastos (≈ ${money(emT)}). Llevas ${money(emH)}.`],['metas','Tus metas (viajes, gustos)',.3,'Repártelo entre tus metas activas.'],['libre','Ahorro a largo plazo',.2,'Dinero que no tocas: para invertir o para tu futuro.']];
+  const des=CATS.G.filter(c=>GRP[c]==='D'&&c!=='Suscripciones').map(c=>[c,avg(M=>M.c(c))]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,2),rec=des.reduce((a,x)=>a+x[1]*.15,0);
+  return {n:ms.length,ing,fij,vari,gas,aho,sobra,sug,parts,des,rec,em}}
+function capHtml(){const C=capAhorro();if(!C)return '<h2>¿Cuánto puedo ahorrar?</h2><div class="card"><span class="mut">Necesito al menos un mes completo con ingresos reales para calcularlo.</span></div>';
+  const pi=C.ing?C.sug/C.ing:0;
+  return `<h2>¿Cuánto puedo ahorrar?</h2><div class="card cap"><div class="mut" style="margin-bottom:6px">Promedio de tus últimos ${C.n} mes${C.n>1?'es':''} completos, solo lo real.</div>
+  <div class="row"><span>Ingresos</span><b class="pos">${money(C.ing)}</b></div><div class="row"><span>Gastos fijos <span class="mut">(servicios, alquiler, cuotas)</span></span><b>− ${money(C.fij)}</b></div><div class="row"><span>Gastos del día a día</span><b>− ${money(C.vari)}</b></div>
+  <div class="row t"><span>Te sobra al mes</span><b class="${C.sobra<0?'neg':'pos'}">${money(C.sobra)}</b></div>
+  ${C.sobra>0?`<div class="res" style="margin-top:10px">Te sugiero ahorrar <b>${money(C.sug)} al mes</b> (${pc(pi)} de tus ingresos). Dejo un 20% de lo que te sobra libre para imprevistos.${C.aho>0?' Hoy ahorras en promedio '+money(C.aho)+'.':''}</div>
+  <h3 style="font-size:15px;margin:14px 0 2px">Cómo repartirlo</h3>${C.parts.map(([k,t,f,d])=>`<div class="bk"><span>${t} <span class="mut" style="display:inline">${pc(f)}</span></span><b>${money(Math.round(C.sug*f))}</b><span class="mut">${d}</span>${k==='metas'?'':`<button class="pill" data-a="cprog" data-v="${k}:${Math.round(C.sug*f)}">Programar cada mes</button>`}</div>`).join('')}`
+  :`<div class="res" style="margin-top:10px">Gastas más de lo que ingresa. Antes de ahorrar, revisa tus topes y tus fijos.</div>`}
+  ${C.des.length?`<div class="mut" style="margin-top:10px">Si recortas 15% en ${C.des.map(x=>esc(x[0])).join(' y ')}, sumas ≈ <b style="color:var(--tx)">${money(C.rec)}</b> más al mes.</div>`:''}</div>`}
+function metas3(){const G=st.goals.map(g=>({g,...ahSum(ahMov(g.id))})),N=ahSum(ahMov(null)),tot=G.reduce((a,x)=>a+x.r,0)+N.r,prog=G.reduce((a,x)=>a+x.p,0)+N.p;
+  const card=x=>{const g=x.g,E=metaEstado(g,x),p=Math.min(1,x.r/g.t);
+    return `<div class="card"><div class="row"><div><b style="font-size:16px">${esc(g.n)}</b><div class="mut">${g.d?'Para el '+fd(g.d):'Sin fecha'}</div></div><span class="badge ${E.k}">${E.t}</span></div>
+    <div class="row" style="margin-top:12px"><span><b style="font-size:20px">${money(x.r)}</b> <span class="mut">de ${money(g.t)}</span></span><b>${pc(p)}</b></div>
+    <div class="bar"><i style="width:${p*100}%;background:var(--ok)"></i></div>
+    <div class="mut" style="margin-top:8px">${E.d}${x.p>.005?' Programado: '+money(x.p)+'.':''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${E.por?`<button class="pill" style="background:var(--ac);color:#fff" data-a="gprog" data-v="${g.id}">Programar ${money(Math.ceil(E.por))} al mes</button>`:''}<button class="pill" data-a="aport" data-v="${g.id}">+ Aportar</button><button class="pill" data-a="gedit" data-v="${g.id}">Editar</button></div></div>`};
+  return head()+`<div class="card hero"><small>Total ahorrado</small><div class="big">${money(tot)}</div><small>Programado: <b>${money(prog)}</b>${avgGas()>0&&tot>0?' · cubre ≈ '+(tot/avgGas()).toFixed(1)+' meses de gastos':''}</small></div>
+  ${capHtml()}<h2>Mis metas</h2>${G.length?G.map(card).join(''):'<div class="card"><span class="mut">Aún no tienes metas. Crea una (un viaje, una laptop, un colchón para imprevistos) con monto y fecha.</span></div>'}
+  <button class="pri" data-a="gnew">+ Nueva meta de ahorro</button>
+  ${N.r+N.p>0?`<h2>Ahorro general</h2><div class="card"><div class="row"><span>Sin meta asignada</span><b>${money(N.r)}</b></div><div class="mut" style="margin-top:4px">Programado ${money(N.p)}</div></div>`:''}
+  <div class="tip" style="margin-top:12px">Págate primero: programa tu aporte «Cada mes» apenas cobres, antes de gastar en otra cosa.</div>`}
+
+/* ---------- Ajustes: cuentas, atajo del iPhone (10) y bot (8, 9) ---------- */
+function mant3(){const h=head();let s=strip(mant(),h).replace('>Mantenimiento</h1>','>Ajustes</h1>');
+  const A=acs0(),cuentas=`<h2>Tus cuentas</h2><div class="card">${ACS.map(a=>`<div class="item row"><span><span class="dot" style="background:${ACC[a]}"></span>${a}</span><span class="mut">inicial ${money(A[a])} · hoy <b style="color:var(--tx)">${money(saldoCta(a))}</b></span></div>`).join('')}<div class="item row"><span><span class="dot" style="background:${ACC.Ahorrado}"></span>Ahorrado</span><span class="mut">en tus metas · <b style="color:var(--tx)">${money(savTot())}</b></span></div><button class="pill" style="margin-top:10px" data-a="set">Editar saldos iniciales</button></div>`;
+  const atajo=`<h2>Atajo del iPhone</h2><div class="card"><b>Anota un gasto en 2 toques, sin abrir la app</b><ol class="steps"><li>Abre la app <b>Atajos</b> (ya viene en tu iPhone).</li><li>Toca el enlace que te enviaré y elige «Añadir atajo».</li><li>Mantén presionada tu pantalla de inicio y agrega el atajo «Anotar gasto».</li><li>Al tocarlo te pregunta monto, categoría y cuenta, y lo guarda en tu hoja.</li></ol><button class="pill" style="margin-top:10px;background:var(--ac);color:#fff" data-a="scopen">Probar el atajo aquí (simulado)</button></div>`;
+  const bot=`<h2>Bot de Telegram</h2><div class="card"><b>Resumen semanal, preguntas y fotos de boletas</b><div class="mut" style="margin-top:4px">Cada domingo a las 8 p. m. te manda cómo te fue en la semana. Le puedes preguntar «¿cuánto gasté en comida?» o mandarle una foto de tu boleta.</div><button class="pill" style="margin-top:10px;background:var(--ac);color:#fff" data-q="bot">Abrir el bot (simulado)</button></div>`;
+  s=s.replace('<h2>Excel, Google Sheets y avisos</h2>','<h2>Excel, Google Sheets y avisos</h2>');
+  return h+cuentas+s}
+function scSheet(){const c=ui.sc;return `<div class="ov" data-a="scx"></div><div class="sh"><h3>Atajo «Anotar gasto»</h3><div class="mut" style="margin-bottom:8px">Así funcionaría en tu iPhone: te pregunta 3 cosas y lo guarda directo.</div><div class="ios">
+  <span class="lb">1. ¿Cuánto gastaste?</span><input id="scm" inputmode="decimal" placeholder="S/ 0.00" value="${esc(c.m)}">
+  <span class="lb">2. ¿En qué?</span><div class="chips">${CATS.G.filter(x=>x!=='Ahorro'&&x!=='Deudas').map(x=>`<button class="chip ${c.c===x?'on':''}" data-a="scc" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  ${acChips('3. ¿Con qué pagaste?','sca',c.ac)}</div><div id="err"></div><button class="pri" data-a="scsave">Listo</button></div>`}
+
+/* ---------- Avisos por categoría (plegadas) ---------- */
+const AVG=[['pq','Por reconocer'],['ing','Ingresos registrados'],['pag','Pagos y cuotas'],['top','Topes'],['aho','Ahorro y metas'],['sal','Saldo y deudas'],['tip','Consejos']];
+function avKey(a){const t=a.t;return /cuota/i.test(t)?'pag':/límite|tope/i.test(t)?'top':/ahorro|meta|págate/i.test(t)?'aho':/saldo|deudas usan/i.test(t)?'sal':'tip'}
+function avSheet(){if(!ui.avOn){ui.avOn=true;ui.avs={};ui.avo={}}
+  const G={pq:pqList().map(pqItem),ing:ingList().map(ingItem),pag:[],top:[],aho:[],sal:[],tip:[]};
+  avisos().forEach(a=>G[avKey(a)].push(`<div class="av ${a.k}"><span>${ICO[a.k]}</span><div><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span>${a.b?`<br><button class="pill" data-a="${a.a}" data-v="${a.v}">${a.b}</button>`:''}</div></div>`));
+  const L=AVG.filter(([k])=>G[k].length),need=L.filter(([k])=>k!=='tip'),ok=need.every(([k])=>ui.avs[k]),P=G.pq.length+G.ing.length>0;
+  const sub={pq:'Detectadas en tus correos. No cuentan hasta que las reconozcas.',ing:'Los confirmaste en Telegram. Ya cuentan en tu saldo.'};
+  return `<div class="ov" ${ok?'data-a="avx"':''}></div><div class="sh avs"><h3>Avisos de hoy</h3>${L.length?L.map(([k,t])=>`<div class="avg ${ui.avo[k]?'open':''}"><button class="avgh" data-a="avg" data-v="${k}"><span>${t}${k!=='tip'&&!ui.avs[k]?'<i class="nw"></i>':''}</span><span><b>${G[k].length}</b>${ui.avo[k]?I('up'):I('down')}</span></button>${ui.avo[k]?`<div class="avgb">${sub[k]?`<div class="mut" style="margin:0 0 8px">${sub[k]}</div>`:''}${G[k].join('')}</div>`:''}</div>`).join(''):'<p class="mut">Todo en orden. No hay avisos.</p>'}
+  <button class="pri" ${ok?'data-a="avx"':'disabled'}>${P?'Revisar después':'Entendido'}</button>${ok?'':'<div class="mut" style="text-align:center;margin-top:6px;font-size:12px">Abre cada categoría para continuar (Consejos es opcional).</div>'}</div>`}
+
+/* ---------- Ventanas ---------- */
+const sheet0=sheet;
+sheet=function(){
+  if(!ui.av)ui.avOn=false;
+  if(ui.av)return avSheet();
+  if(ui.tp&&!ui.av)return topeSheet();
+  if(ui.sc&&!ui.av)return scSheet();
+  if(ui.sheet&&!ui.av&&ui.f&&ui.f.t==='T'&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce&&!ui.set)return trSheet();
+  let s=sheet0();
+  if(s.includes('data-a="save">Guardar')){
+    s=s.replace(/<div class="seg"><button class="[^"]*" data-a="tipo" data-v="G">Gasto<\/button><button class="[^"]*" data-a="tipo" data-v="I">Ingreso<\/button><\/div>/,segT());
+    s=s.replace('<div id="err"></div><button class="pri" data-a="save">',acChips(ui.f.t==='I'?'Entra a':'Pagado con','fac',acOf(ui.f))+'<div id="err"></div><button class="pri" data-a="save">')}
+  if(ui.me&&s.includes('data-a="msave"'))s=s.replace('<div id="err"></div><button class="pri" data-a="msave">',acChips('Cuenta','mac',acOf(ui.me))+'<div id="err"></div><button class="pri" data-a="msave">');
+  if(ui.de&&s.includes('data-a="dsave"'))s=s.replace('<div id="err"></div><button class="pri" data-a="dsave">',`<span class="lb">Tasa de interés anual (TEA %, opcional)</span><input id="edt" inputmode="decimal" placeholder="Ej. 65" value="${esc(ui.de.tea||'')}"><div class="mut" style="margin-top:6px">Sirve para el plan «primero la de más interés».</div><div id="err"></div><button class="pri" data-a="dsave">`);
+  if(ui.cf&&ui.cf.acs&&s.includes('data-a="savecfg"'))s=s.replace(/<span class="lb">Dinero que tienes hoy[^<]*<\/span><input id="cs0"[^>]*>/,`<span class="lb">Dinero en cada cuenta al empezar (S/)</span>${ACS.map(a=>`<div class="tprow"><span><span class="dot" style="background:${ACC[a]}"></span>${a}</span><input data-ac0="${a}" inputmode="decimal" placeholder="0.00" value="${esc(ui.cf.acs[a])}"></div>`).join('')}<div class="mut" style="margin-top:6px">Tu saldo inicial total es la suma de las tres.</div>`);
+  return s};
+
+const os0=openSheet;
+openSheet=function(t){os0(t);ui.f.ac=ui.acf||'Bancos';ui.f.ac2=ui.f.ac==='Efectivo'?'Bancos':'Efectivo'};
+
+/* ---------- Acciones nuevas ---------- */
+const act0=act,num=x=>{const r=parseFloat(String(x==null?'':x).replace(',','.'));return isNaN(r)?0:Math.round(r*100)/100};
+act=function(a,v){
+  if(a==='tipo'&&v==='T'){ui.f.t='T';ui.f.ac=ui.f.ac||'Bancos';if(!ui.f.ac2||ui.f.ac2===ui.f.ac)ui.f.ac2=ACS.find(x=>x!==ui.f.ac);return render()}
+  if(a==='fac'){ui.f.ac=v;if(ui.f.t==='T'&&ui.f.ac2===v)ui.f.ac2=ACS.find(x=>x!==v);return render()}
+  if(a==='fac2'){ui.f.ac2=v;if(ui.f.ac===v)ui.f.ac=ACS.find(x=>x!==v);return render()}
+  if(a==='mac'){if(ui.me)ui.me.ac=v;return render()}
+  if(a==='opent'){openSheet('G');ui.f.t='T';ui.f.ac='Bancos';ui.f.ac2='Efectivo';return render()}
+  if(a==='trsave'){const f=ui.f,m=num(f.m);if(!(m>0)){render();$('#err').textContent='Escribe un monto mayor que cero.';return}
+    if(f.ac===f.ac2){render();$('#err').textContent='Elige dos cuentas distintas.';return}
+    let id=Date.now();while(st.mov.some(x=>x.id===id))id++;const x=(f.x||'').trim()||('De '+f.ac+' a '+f.ac2),d=f.d||todayS();
+    st.mov.push({id,t:'T',c:'Entre cuentas',ac:f.ac,ac2:f.ac2,m,d,s:d<=todayS()?'R':'P',x,n:x,pa:Date.now()});ui.mes=d.slice(0,7);ui.sheet=false;save();pqToast('Guardado: '+money(m)+' de '+f.ac+' a '+f.ac2);return render()}
+  if(a==='acf'){if(ui.tab!=='mov')ui.top=true;ui.acf=v;ui.tab='mov';return render()}
+  if(a==='acf2'){ui.acf=v||null;return render()}
+  if(a==='pgt'){ui.pg=v;return render()}
+  if(a==='avg'){ui.avo[v]=!ui.avo[v];if(ui.avo[v])ui.avs[v]=1;return render()}
+  if(a==='dmode'){ui.dm2=v;return render()}
+  if(a==='tpe'){ui.tp={};CATS.G.filter(c=>c!=='Deudas'&&c!=='Ahorro').forEach(c=>ui.tp[c]=LIM[c]?String(LIM[c]):'');return render()}
+  if(a==='tpx'){ui.tp=null;return render()}
+  if(a==='tpsave'){const lim=st.cfg.lim=st.cfg.lim||{};Object.entries(ui.tp).forEach(([c,x])=>{const n=num(x);if(n>0)lim[c]=n;else delete lim[c]});ui.tp=null;sync();save();pqToast('Topes guardados');return render()}
+  if(a==='cprog'){const [k,m]=String(v).split(':');let gid='';
+    if(k==='emer'){let g=st.goals.find(x=>/emergencia|colch/i.test(x.n));if(!g){const C=capAhorro();g={id:Date.now(),n:'Fondo de emergencia',t:Math.max(100,Math.round((C?C.gas:1000)*3/100)*100),d:''};st.goals.push(g);save()}gid=g.id}
+    openSheet('A');Object.assign(ui.f,{a:gid,r:'M',n:'12',m:String(m),d:todayS(),x:k==='emer'?'Fondo de emergencia':'Ahorro a largo plazo'});return render()}
+  if(a==='gprog'){const g=st.goals.find(x=>String(x.id)===String(v));if(g){const E=metaEstado(g,ahSum(ahMov(g.id)));openSheet('A');Object.assign(ui.f,{a:g.id,r:'M',n:String(Math.max(2,E.mo||2)),m:String(Math.ceil(E.por||0)),d:addMD(todayS(),0),x:'Ahorro '+g.n})}return render()}
+  if(a==='scopen'){ui.sc={m:'',c:CATS.G.includes('Alimentación')?'Alimentación':CATS.G[0],ac:'Efectivo'};return render()}
+  if(a==='scc'){ui.sc.c=v;return render()}
+  if(a==='sca'){ui.sc.ac=v;return render()}
+  if(a==='scx'){ui.sc=null;return render()}
+  if(a==='scsave'){const c=ui.sc,m=num(c.m);if(!(m>0)){render();$('#err').textContent='Escribe cuánto gastaste.';return}
+    let id=Date.now();while(st.mov.some(x=>x.id===id))id++;st.mov.push({id,t:'G',c:c.c,ac:c.ac,m,d:todayS(),s:'R',x:c.c+' (atajo)',n:c.c,pa:Date.now()});ui.sc=null;ui.mes=todayS().slice(0,7);save();pqToast('Atajo: '+money(m)+' en '+c.c+' con '+c.ac);return render()}
+  if(a==='medit'){act0(a,v);const m=st.mov.find(x=>String(x.id)===String(v));if(ui.me&&m)ui.me.ac=acOf(m);return render()}
+  if(a==='msave'&&ui.me){const id=ui.me.id,ac=ui.me.ac;act0(a,v);if(!ui.me){const m=st.mov.find(x=>x.id===id);if(m&&ac&&acOf(m)!==ac){m.ac=ac;save();render()}}return}
+  if(a==='dedit'){act0(a,v);if(ui.de)ui.de.tea=String((st.cfg.tea||{})[v]||'');return render()}
+  if(a==='dsave'&&ui.de){const id=ui.de.id,t=num(ui.de.tea);act0(a,v);if(!ui.de){st.cfg.tea=st.cfg.tea||{};if(t>0)st.cfg.tea[id]=t;else delete st.cfg.tea[id];save();render()}return}
+  if(a==='set'){act0(a,v);if(ui.cf){const A=acs0();ui.cf.acs={Bancos:String(A.Bancos),Efectivo:String(A.Efectivo)}}return render()}
+  if(a==='savecfg'&&ui.cf&&ui.cf.acs){const A={};ACS.forEach(k=>A[k]=num(ui.cf.acs[k]));ui.cf.s0=String(Math.round((A.Bancos+A.Efectivo)*100)/100);act0(a,v);st.cfg.acs=A;save();return render()}
+  if(a==='pqed'){act0(a,v);const p=pq.find(x=>x.id===v);if(p&&ui.f)ui.f.ac=acFrom(p.o);return render()}
+  if(a==='tab'&&v!=='mov')ui.acf=null;
+  return act0(a,v)};
+document.addEventListener('input',e=>{const t=e.target,i=t.id;
+  if(ui.tp&&t.dataset.tp){ui.tp[t.dataset.tp]=t.value;return}
+  if(ui.de&&i==='edt'){ui.de.tea=t.value;return}
+  if(ui.cf&&ui.cf.acs&&t.dataset.ac0){ui.cf.acs[t.dataset.ac0]=t.value;return}
+  if(ui.sc&&i==='scm'){ui.sc.m=t.value;return}
+  if(i==='dxi'){ui.dx=t.value;const r=$('#dxr');if(r)r.innerHTML=planBelow();return}});
+
+/* ---------- Pantalla principal ---------- */
+render=function(){
+  const real=st.mov;if(ui.vd)st.mov=real.map(v=>v.s==='P'&&v.d<=ui.vd?{...v,s:'R',sim:true}:v);
+  let body;try{body={home:home3,plan:plan3,mov:movs3,debt:pagos3,mant:mant3,sav:metas3}[ui.tab]()}finally{st.mov=real}
+  const T=[['home','home','Inicio'],['mov','rec','Movim.'],['debt','card','Pagos'],null,['sav','pig','Metas'],['plan','chart','Análisis'],['mant','gear','Ajustes']];
+  const o=$('.sh'),sc=o?o.scrollTop:0;
+  const scn=ui.vd&&ui.tab!=='home'?`<div class="scn">${I('cal')}<span style="flex:1">Escenario al ${fd(ui.vd)}: lo planeado hasta ese día se ve como pagado</span><button class="pill" data-a="vdx">Volver a hoy</button></div>`:'';
+  const gb=gsBar();$('#app').innerHTML=(scn?body.replace(gb,gb+scn):body)+'<div class="tabs"><div>'+T.map(t=>t?`<button class="${ui.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}"><b>${I(t[1])}</b>${t[2]}</button>`:'<button class="plus" data-a="open" data-v="G" aria-label="Agregar movimiento">'+I('plus')+'</button>').join('')+'</div></div>'+sheet()+askHtml();
+  const n=$('.sh');if(n&&sc)n.scrollTop=sc;
+  if(ui.top){ui.top=false;window.scrollTo(0,0)}
+  flashNew()};
+/* Al abrir: un solo mensaje (los avisos por categoría), con lo detectado ya incluido sin esperar la sincronización */
+ui.ask=false;
+if(window.QA&&QA.pendNow){pqSet(QA.pendNow());setInterval(()=>{const n=pqList().length;pqSet(QA.pendNow());if(pqList().length!==n)render()},60000)}
+ui.av=avisos().length>0||pqList().length>0||ingList().length>0;
+render();
+}
 </script>
 </body>
 </html>
