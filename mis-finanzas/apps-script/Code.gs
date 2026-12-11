@@ -934,16 +934,24 @@ function tgBotonesCoincidencia(prefijo, M, ing) {
   return M.map(v => [{ text: '✅ Sí, es ' + planDesc(v).slice(0, 34) + ' (' + ddmm(v.d) + ')', callback_data: prefijo + v.id }])
     .concat([[{ text: ing ? 'No, es otro ingreso' : 'No, es otro gasto', callback_data: prefijo + 'n' }]]);
 }
-function tgTextoCoincidencia(M, ing) {
-  if (M.length > 1) return 'Tienes ' + M.length + (ing ? ' cobros planificados' : ' pagos planificados') + ' con el mismo monto. ¿Es alguno de estos?';
-  return (ing ? '¿Es tu cobro planificado ' : '¿Es tu pago planificado ') + planDesc(M[0]) + ' (' + (ing ? 'para el ' : 'vence el ') + fechaCorta(M[0].d) + ')?';
+// Mensaje cuando lo detectado coincide (mismo monto) con lo planificado. det = línea de lo detectado.
+function tgTextoCoincidencia(M, ing, det, leido) {
+  const cuando = v => (ing ? 'para el ' : 'vence el ') + fechaCorta(v.d);
+  const cab = '🔗 Leí ' + leido + ' y encontré este ' + (ing ? 'ingreso' : 'gasto') + ' que coincide con ' + (M.length > 1
+    ? M.length + (ing ? ' cobros que tenías planificados' : ' pagos que tenías planificados') + ' (mismo monto):'
+    : (ing ? 'un cobro que tenías planificado:' : 'un pago que tenías planificado:'));
+  const plan = M.length > 1
+    ? 'Planificados:\n' + M.map((v, i) => (i + 1) + '. ' + planDesc(v) + ' · ' + soles(v.m) + ' · ' + cuando(v)).join('\n')
+    : 'Planificado: ' + planDesc(M[0]) + ' · ' + soles(M[0].m) + ' · ' + cuando(M[0]);
+  const preg = M.length > 1 ? (ing ? '¿Cuál de estos cobros es?' : '¿Cuál de estos pagos es?') : (ing ? '¿Es el mismo cobro?' : '¿Es el mismo pago?');
+  return cab + '\n\n' + (ing ? 'Recibiste: ' : 'Pagaste: ') + det + '\n' + plan + '\n\n' + preg;
 }
 // Salida detectada en un correo: si coincide, pregunta en Telegram. Devuelve true si preguntó.
 function tgPreguntarCoincidencia(st, p) {
   const M = coincidencias(st, p);
   if (!M.length) return false;
-  const msg = tgEnviar('🔔 Detecté una salida: ' + p.o + ' · ' + p.x + ' · ' + monedaTexto(p) + ' · ' + fechaCorta(p.d) + (p.h ? ' ' + horaTexto(p.h) : '') + '\n\n' +
-    tgTextoCoincidencia(M, false) + '\n\nSi prefieres, confírmalo luego en la campana de tu app.', tgBotonesCoincidencia('mt:' + p.id + ':', M, false));
+  const msg = tgEnviar(tgTextoCoincidencia(M, false, monedaTexto(p) + ' · ' + p.x + ' (' + p.o + ') · ' + fechaCorta(p.d) + (p.h ? ' ' + horaTexto(p.h) : ''), 'el correo de tu banco') +
+    '\n\nSi prefieres, confírmalo luego en la campana de tu app.', tgBotonesCoincidencia('mt:' + p.id + ':', M, false));
   if (!msg) return false;
   const mt = tgMatch();
   mt[p.id] = { msg: msg, ids: M.map(v => String(v.id)), t: p.t, at: Date.now() };
@@ -1128,7 +1136,7 @@ function tgLeerCaptura(fileId) {
 function tgBorradorDeCaptura(o) {
   if (!o || o.es_comprobante === false || !(Number(o.monto) > 0)) return { error: 'nolei' };
   return { t: 'I', m: Math.round(Number(o.monto) * 100) / 100, mo: o.moneda === 'USD' ? 'USD' : 'PEN', x: String(o.persona || '').trim(), medio: String(o.medio || '').trim(),
-    d: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') ? o.fecha : tgHoy(), h: /^\d{1,2}:\d{2}$/.test(o.hora || '') ? String(o.hora).padStart(5, '0') : '', c: 'Otros ingresos' };
+    d: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') ? o.fecha : tgHoy(), h: /^\d{1,2}:\d{2}$/.test(o.hora || '') ? String(o.hora).padStart(5, '0') : '', c: 'Otros ingresos', cap: 1 };
 }
 function tgIngPend(b) { return { id: 't-' + Date.now() + '-' + Math.floor(Math.random() * 1e6), o: 'Telegram' + (b.medio ? ' · ' + b.medio : ''), t: b.t, m: b.m, mo: b.mo, d: b.d, h: b.h, x: b.x || (b.t === 'I' ? 'Ingreso' : 'Gasto'), c: b.c, p: false }; }
 const TG_OTRO_BOTONES = [[{ text: 'Sí', callback_data: 'in_mas' }, { text: 'No, eso es todo', callback_data: 'in_fin' }]];
@@ -1141,7 +1149,7 @@ function tgIngGuardar(c, sinMatch) {
     if (M.length) {
       tgQuitarBotones(c.msg);
       c.paso = 'match';
-      c.msg = tgEnviar(tgTextoCoincidencia(M, true), tgBotonesCoincidencia('icm:', M, true));
+      c.msg = tgEnviar(tgTextoCoincidencia(M, true, monedaTexto(b) + (b.x ? ' de ' + b.x : '') + (b.medio ? ' · ' + b.medio : '') + ' · ' + tgFechaTexto(b.d) + (b.h ? ' ' + horaTexto(b.h) : ''), b.cap ? 'tu captura' : 'tu mensaje'), tgBotonesCoincidencia('icm:', M, true));
       tgGuardarIng(c);
       return;
     }

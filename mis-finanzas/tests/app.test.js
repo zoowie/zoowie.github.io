@@ -1074,7 +1074,7 @@ const PLANES = [
 test('coincidencia: la campana pregunta si la salida es el pago planificado y "Sí" lo marca pagado', async () => {
   const { ctx, page, errors, sh } = await abrirConPlan('mt1', [PEND[0]], PLANES.map(x => Object.assign({}, x)));
   const it = await page.textContent('.sh .av.pq');
-  assert.match(it, /Salida · Débito BCP · Okt Betano PE[\s\S]*¿Es tu pago planificado\?[\s\S]*Cuota Celular[\s\S]*Vence el 15\/01\/2027[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar/);
+  assert.match(it, /Salida · Débito BCP · Okt Betano PE[\s\S]*Encontré este gasto que coincide con un pago que tenías planificado\. ¿Es el mismo\?[\s\S]*Cuota Celular[\s\S]*Vence el 15\/01\/2027[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar/);
   assert.doesNotMatch(it, /Otra cuota/, 'solo con el monto exacto');
   for (const w of [320, 390]) {
     await page.setViewportSize({ width: w, height: 800 });
@@ -1110,7 +1110,7 @@ test('coincidencia: un ingreso con el monto de un cobro planificado espera confi
   const { ctx, page, errors } = await abrirConPlan('mt3', [PEND[2]], PLANES.map(x => Object.assign({}, x)));
   assert.strictEqual(await page.evaluate(() => st.mov.filter(x => x.src === 't-3').length), 0, 'no se registró solo');
   const it = await page.textContent('.sh .av.pq');
-  assert.match(it, /Ingreso · Telegram · Yape · Juan Prueba[\s\S]*¿Es tu cobro planificado\?[\s\S]*Pago web Juan[\s\S]*Para el 01\/02\/2027[\s\S]*Sí, es ese cobro[\s\S]*No, es otro ingreso/);
+  assert.match(it, /Ingreso · Telegram · Yape · Juan Prueba[\s\S]*Encontré este ingreso que coincide con un cobro que tenías planificado\. ¿Es el mismo\?[\s\S]*Pago web Juan[\s\S]*Para el 01\/02\/2027[\s\S]*Sí, es ese cobro[\s\S]*No, es otro ingreso/);
   await page.click('.sh [data-a="pqmt"][data-v="t-3|803"]');
   const v = await page.evaluate(() => st.mov.find(x => x.id === 803));
   assert.deepStrictEqual([v.s, v.d, v.src], ['R', HOYS, 't-3']);

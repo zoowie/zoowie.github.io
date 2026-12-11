@@ -316,9 +316,9 @@ test('salida con el mismo monto que un pago planificado: el bot pregunta y "Sí"
   estadoApp(s, { mov: PLAN.map(x => Object.assign({}, x)) });
   s.ctx.revisarCorreos();
   const msgs = s.enviados().map(c => c.body);
-  const q = msgs.find(b => /¿Es alguno de estos\?/.test(b.text));
+  const q = msgs.find(b => /¿Cuál de estos pagos es\?/.test(b.text));
   assert.ok(q, 'pregunta por la salida de S/ 10.00');
-  assert.match(q.text, /Detecté una salida: Débito BCP · Okt Tienda Prueba PE · S\/ 10\.00 · 08\/12\/2026[\s\S]*Tienes 2 pagos planificados con el mismo monto/);
+  assert.strictEqual(q.text, '🔗 Leí el correo de tu banco y encontré este gasto que coincide con 2 pagos que tenías planificados (mismo monto):\n\nPagaste: S/ 10.00 · Okt Tienda Prueba PE (Débito BCP) · 08/12/2026 2:27 p. m.\nPlanificados:\n1. Cuota Celular · S/ 10.00 · vence el 20/12/2026\n2. Cuota Celular · S/ 10.00 · vence el 20/01/2027\n\n¿Cuál de estos pagos es?\n\nSi prefieres, confírmalo luego en la campana de tu app.');
   assert.deepStrictEqual(q.reply_markup.inline_keyboard.map(f => [f[0].text, f[0].callback_data]), [
     ['✅ Sí, es Cuota Celular (20/12)', 'mt:c-m0:901'], ['✅ Sí, es Cuota Celular (20/01)', 'mt:c-m0:902'], ['No, es otro gasto', 'mt:c-m0:n']]);
   assert.ok(msgs.some(b => /Detecté una salida nueva:[\s\S]*Juan Perez G · S\/ 1250\.50/.test(b.text)), 'la otra salida (sin coincidencia) se avisa como siempre');
@@ -336,7 +336,7 @@ test('"No, es otro gasto": queda por reconocer en la app sin volver a sugerir el
   const s = load(BASE, { correos: ['bcp'] });
   estadoApp(s, { mov: [Object.assign({}, PLAN[0])] });
   s.ctx.revisarCorreos();
-  assert.match(s.ultimo().body.text, /¿Es tu pago planificado Cuota Celular \(vence el 20\/12\/2026\)\?/);
+  assert.match(s.ultimo().body.text, /^🔗 Leí el correo de tu banco y encontré este gasto que coincide con un pago que tenías planificado:\n\nPagaste: S\/ 10\.00 · Okt Tienda Prueba PE \(Débito BCP\) · 08\/12\/2026 2:27 p\. m\.\nPlanificado: Cuota Celular · S\/ 10\.00 · vence el 20\/12\/2026\n\n¿Es el mismo pago\?/);
   s.tocar('mt:c-m0:n', s.ultimo().body && JSON.parse(s.props.TG_MATCH)['c-m0'].msg);
   assert.match(s.ultimo().body.text, /^Entendido\. Queda en la campana/);
   const p = s.pend();
@@ -378,7 +378,7 @@ test('ingreso por captura con el mismo monto que un cobro planificado: pregunta 
   estadoApp(s, { mov: PLAN.map(x => Object.assign({}, x)) });
   s.foto();
   s.tocar('ic_ok');
-  assert.strictEqual(s.ultimo().body.text, '¿Es tu cobro planificado Pago web Juan (para el 30/12/2026)?');
+  assert.strictEqual(s.ultimo().body.text, '🔗 Leí tu captura y encontré este ingreso que coincide con un cobro que tenías planificado:\n\nRecibiste: S/ 50.00 de Juan · Yape · hoy 1:20 p. m.\nPlanificado: Pago web Juan · S/ 50.00 · para el 30/12/2026\n\n¿Es el mismo cobro?');
   assert.deepStrictEqual(s.ultimo().body.reply_markup.inline_keyboard.map(f => f[0].callback_data), ['icm:904', 'icm:n']);
   assert.strictEqual(s.pend().length, 0, 'todavía no guarda nada');
   s.tocar('icm:904');
@@ -392,7 +392,7 @@ test('ingreso: "No, es otro ingreso" lo registra como siempre y la app no vuelve
   const s = load(BASE);
   estadoApp(s, { mov: [Object.assign({}, PLAN[3])] });
   s.decir('/ingreso'); s.tocar('in_txt'); s.decir('50 Juan Yape'); s.tocar('ic_ok');
-  assert.match(s.ultimo().body.text, /¿Es tu cobro planificado Pago web Juan/);
+  assert.match(s.ultimo().body.text, /^🔗 Leí tu mensaje y encontré este ingreso que coincide con un cobro que tenías planificado:[\s\S]*Pago web Juan/);
   s.tocar('icm:n');
   assert.match(s.ultimo().body.text, /^Listo ✅ Lo registré en tu app/);
   const p = s.pend();
