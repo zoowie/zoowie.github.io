@@ -937,13 +937,13 @@ function tgBotonesCoincidencia(prefijo, M, ing) {
 // Mensaje cuando lo detectado coincide (mismo monto) con lo planificado. det = línea de lo detectado.
 function tgTextoCoincidencia(M, ing, det, leido) {
   const cuando = v => (ing ? 'para el ' : 'vence el ') + fechaCorta(v.d);
-  const cab = '🔗 Leí ' + leido + ' y encontré este ' + (ing ? 'ingreso' : 'gasto') + ' que coincide con ' + (M.length > 1
-    ? M.length + (ing ? ' cobros que tenías planificados' : ' pagos que tenías planificados') + ' (mismo monto):'
-    : (ing ? 'un cobro que tenías planificado:' : 'un pago que tenías planificado:'));
+  const cab = ing
+    ? '🔗 Leí ' + leido + ' y encontré este ingreso que coincide con ' + (M.length > 1 ? M.length + ' cobros que tenías planificados (mismo monto):' : 'un cobro que tenías planificado:')
+    : '🔗 Leí ' + leido + ': el monto que salió es igual a ' + (M.length > 1 ? M.length + ' gastos que tenías planificados:' : 'un gasto que tenías planificado:');
   const plan = M.length > 1
     ? 'Planificados:\n' + M.map((v, i) => (i + 1) + '. ' + planDesc(v) + ' · ' + soles(v.m) + ' · ' + cuando(v)).join('\n')
     : 'Planificado: ' + planDesc(M[0]) + ' · ' + soles(M[0].m) + ' · ' + cuando(M[0]);
-  const preg = M.length > 1 ? (ing ? '¿Cuál de estos cobros es?' : '¿Cuál de estos pagos es?') : (ing ? '¿Es el mismo cobro?' : '¿Es el mismo pago?');
+  const preg = M.length > 1 ? (ing ? '¿Cuál de estos cobros es?' : '¿Cuál de estos gastos es?') : (ing ? '¿Es el mismo cobro?' : '¿Es el mismo gasto?');
   return cab + '\n\n' + (ing ? 'Recibiste: ' : 'Pagaste: ') + det + '\n' + plan + '\n\n' + preg;
 }
 // Salida detectada en un correo: si coincide, pregunta en Telegram. Devuelve true si preguntó.

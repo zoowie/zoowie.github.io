@@ -1074,7 +1074,7 @@ const PLANES = [
 test('coincidencia: la campana pregunta si la salida es el pago planificado y "Sí" lo marca pagado', async () => {
   const { ctx, page, errors, sh } = await abrirConPlan('mt1', [PEND[0]], PLANES.map(x => Object.assign({}, x)));
   const it = await page.textContent('.sh .av.pq');
-  assert.match(it, /Salida · Débito BCP · Okt Betano PE[\s\S]*Encontré este gasto que coincide con un pago que tenías planificado\. ¿Es el mismo\?[\s\S]*Cuota Celular[\s\S]*Vence el 15\/01\/2027[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar/);
+  assert.match(it, /Salida · Débito BCP · Okt Betano PE[\s\S]*El monto que salió es igual a un gasto que tenías planificado\. ¿Es el mismo\?[\s\S]*Cuota Celular[\s\S]*Vence el 15\/01\/2027[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar/);
   assert.doesNotMatch(it, /Otra cuota/, 'solo con el monto exacto');
   for (const w of [320, 390]) {
     await page.setViewportSize({ width: w, height: 800 });
