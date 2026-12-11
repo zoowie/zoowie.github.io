@@ -300,3 +300,110 @@ test('toma cualquier salida de BCP, Yape o Interbank: transferencias, pagos de s
   assert.strictEqual(L('publicidad'), null, 'la publicidad no es una salida');
   assert.strictEqual(L('claveBcp'), null, 'un aviso de clave no es una salida');
 });
+
+/* ---------- Relacionar lo detectado con lo planificado (mismo monto exacto) ---------- */
+const appSt = s => JSON.parse(s.ctx.leerEstado().state);
+const PLAN = [
+  { id: 901, t: 'G', c: 'Servicios', d: '2026-12-20', m: 10, s: 'P', x: 'Cuota Celular' },
+  { id: 902, t: 'G', c: 'Deudas', d: '2027-01-20', m: 10, s: 'P', x: 'Cuota Celular' },
+  { id: 903, t: 'G', c: 'Deudas', d: '2026-12-08', m: 10.5, s: 'P', x: 'Otra cuota' },
+  { id: 904, t: 'I', c: 'Freelance', d: '2026-12-30', m: 50, s: 'P', x: 'Pago web Juan' },
+  { id: 905, t: 'G', c: 'Servicios', d: '2026-12-01', m: 10, s: 'R', x: 'Ya pagado' }
+];
+
+test('salida con el mismo monto que un pago planificado: el bot pregunta y "Sí" lo marca pagado con la fecha del correo', () => {
+  const s = load(BASE, { correos: ['bcp', 'plinOtro'] });
+  estadoApp(s, { mov: PLAN.map(x => Object.assign({}, x)) });
+  s.ctx.revisarCorreos();
+  const msgs = s.enviados().map(c => c.body);
+  const q = msgs.find(b => /¿Es alguno de estos\?/.test(b.text));
+  assert.ok(q, 'pregunta por la salida de S/ 10.00');
+  assert.match(q.text, /Detecté una salida: Débito BCP · Okt Tienda Prueba PE · S\/ 10\.00 · 08\/12\/2026[\s\S]*Tienes 2 pagos planificados con el mismo monto/);
+  assert.deepStrictEqual(q.reply_markup.inline_keyboard.map(f => [f[0].text, f[0].callback_data]), [
+    ['✅ Sí, es Cuota Celular (20/12)', 'mt:c-m0:901'], ['✅ Sí, es Cuota Celular (20/01)', 'mt:c-m0:902'], ['No, es otro gasto', 'mt:c-m0:n']]);
+  assert.ok(msgs.some(b => /Detecté una salida nueva:[\s\S]*Juan Perez G · S\/ 1250\.50/.test(b.text)), 'la otra salida (sin coincidencia) se avisa como siempre');
+  const msgId = JSON.parse(s.props.TG_MATCH)['c-m0'].msg;
+  s.tocar('mt:c-m0:901', msgId);
+  assert.match(s.ultimo().body.text, /^✅ Listo, marqué Cuota Celular como pagado \(S\/ 10\.00\)\. Ya se ve en tu app\.$/);
+  const st = appSt(s), v = st.mov.find(x => x.id === 901);
+  assert.deepStrictEqual([v.s, v.d, v.src, v.ac], ['R', '2026-12-08', 'c-m0', 'Bancos']);
+  assert.strictEqual(st.mov.find(x => x.id === 902).s, 'P', 'el otro queda pendiente');
+  assert.deepStrictEqual(s.pend().map(p => p.id), ['c-m1'], 'ya no aparece por reconocer');
+  assert.deepStrictEqual(JSON.parse(s.props.TG_MATCH), {});
+});
+
+test('"No, es otro gasto": queda por reconocer en la app sin volver a sugerir el pago', () => {
+  const s = load(BASE, { correos: ['bcp'] });
+  estadoApp(s, { mov: [Object.assign({}, PLAN[0])] });
+  s.ctx.revisarCorreos();
+  assert.match(s.ultimo().body.text, /¿Es tu pago planificado Cuota Celular \(vence el 20\/12\/2026\)\?/);
+  s.tocar('mt:c-m0:n', s.ultimo().body && JSON.parse(s.props.TG_MATCH)['c-m0'].msg);
+  assert.match(s.ultimo().body.text, /^Entendido\. Queda en la campana/);
+  const p = s.pend();
+  assert.deepStrictEqual([p[0].id, p[0].nm], ['c-m0', 1]);
+  assert.strictEqual(appSt(s).mov[0].s, 'P');
+});
+
+test('si lo confirmas en la app, el bot quita los botones y avisa que se registró desde la app', () => {
+  const s = load(BASE, { correos: ['bcp'] });
+  estadoApp(s, { mov: [Object.assign({}, PLAN[0])] });
+  s.ctx.revisarCorreos();
+  const msgId = JSON.parse(s.props.TG_MATCH)['c-m0'].msg;
+  s.ctx.revisarTelegram();
+  assert.ok(!/Registraste/.test(s.ultimo().body.text), 'sin cambios en la app no dice nada');
+  estadoApp(s, { ack: ['c-m0'], mov: [Object.assign({}, PLAN[0], { s: 'R', d: '2026-12-08', src: 'c-m0' })], ts: 30 });
+  s.ctx.revisarTelegram();
+  assert.strictEqual(s.ultimo().body.text, '✅ Registraste desde la app el pago de Cuota Celular (S/ 10.00). Ya quedó en tu hoja.');
+  assert.ok(s.tg.calls.some(c => c.metodo === 'editMessageReplyMarkup' && c.body.message_id === msgId), 'quita los botones');
+  const n = s.enviados().length;
+  s.ctx.revisarTelegram();
+  assert.strictEqual(s.enviados().length, n, 'avisa una sola vez');
+  s.tocar('mt:c-m0:901', msgId);
+  assert.strictEqual(appSt(s).mov.length, 1, 'un botón viejo no cambia nada');
+});
+
+test('si en la app lo reconoces como otro gasto o lo descartas, el bot también lo dice', () => {
+  const s = load(BASE, { correos: ['bcp', 'yapeo'] });
+  const plan5 = { id: 906, t: 'G', c: 'Deudas', d: '2026-12-15', m: 5, s: 'P', x: 'Cuota tienda' };
+  estadoApp(s, { mov: [Object.assign({}, PLAN[0]), plan5] });
+  s.ctx.revisarCorreos();
+  estadoApp(s, { ack: ['c-m0', 'c-m1'], mov: [Object.assign({}, PLAN[0]), plan5, { id: 7, t: 'G', c: 'Ocio', d: '2026-12-08', m: 10, s: 'R', x: 'Okt Tienda', src: 'c-m0' }], ts: 30 });
+  s.ctx.revisarTelegram();
+  const t = s.enviados().slice(-2).map(c => c.body.text);
+  assert.deepStrictEqual(t, ['👍 Lo registraste desde la app como otro gasto: Okt Tienda (S/ 10.00).', '👍 Lo descartaste desde la app.']);
+});
+
+test('ingreso por captura con el mismo monto que un cobro planificado: pregunta y "Sí" lo marca cobrado', () => {
+  const s = load(Object.assign({ GEMINI_KEY: 'K' }, BASE), { gemini: { es_comprobante: true, monto: 50, moneda: 'PEN', fecha: HOY, hora: '13:20', persona: 'Juan', medio: 'Yape' } });
+  estadoApp(s, { mov: PLAN.map(x => Object.assign({}, x)) });
+  s.foto();
+  s.tocar('ic_ok');
+  assert.strictEqual(s.ultimo().body.text, '¿Es tu cobro planificado Pago web Juan (para el 30/12/2026)?');
+  assert.deepStrictEqual(s.ultimo().body.reply_markup.inline_keyboard.map(f => f[0].callback_data), ['icm:904', 'icm:n']);
+  assert.strictEqual(s.pend().length, 0, 'todavía no guarda nada');
+  s.tocar('icm:904');
+  assert.match(s.ultimo().body.text, /^Listo ✅ Marqué Pago web Juan como cobrado \(S\/ 50\.00\)\. Ya se ve en tu app\.\n\n¿Tuviste otro ingreso\?$/);
+  const v = appSt(s).mov.find(x => x.id === 904);
+  assert.deepStrictEqual([v.s, v.d], ['R', HOY]);
+  assert.strictEqual(s.pend().length, 0, 'no se registra un ingreso nuevo además');
+});
+
+test('ingreso: "No, es otro ingreso" lo registra como siempre y la app no vuelve a preguntar', () => {
+  const s = load(BASE);
+  estadoApp(s, { mov: [Object.assign({}, PLAN[3])] });
+  s.decir('/ingreso'); s.tocar('in_txt'); s.decir('50 Juan Yape'); s.tocar('ic_ok');
+  assert.match(s.ultimo().body.text, /¿Es tu cobro planificado Pago web Juan/);
+  s.tocar('icm:n');
+  assert.match(s.ultimo().body.text, /^Listo ✅ Lo registré en tu app/);
+  const p = s.pend();
+  assert.deepStrictEqual([p.length, p[0].t, p[0].m, p[0].nm], [1, 'I', 50, 1]);
+  assert.strictEqual(appSt(s).mov[0].s, 'P');
+});
+
+test('sin el monto exacto no pregunta nada (ni con planificados ya pagados o abonos)', () => {
+  const s = load(BASE, { correos: ['bcp'] });
+  estadoApp(s, { mov: [PLAN[2], PLAN[4], { id: 907, t: 'G', c: 'Deudas', d: '2026-12-08', m: 10, s: 'P', ab: true, x: 'abono' }] });
+  s.ctx.revisarCorreos();
+  assert.match(s.ultimo().body.text, /Detecté una salida nueva/);
+  assert.strictEqual(s.props.TG_MATCH, undefined);
+});

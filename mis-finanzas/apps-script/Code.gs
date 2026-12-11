@@ -643,6 +643,7 @@ function tgProcesar(u) {
   const activo = msgId === c.msg;
   const responder = txt => tgApi('answerCallbackQuery', txt ? { callback_query_id: q.id, text: txt } : { callback_query_id: q.id });
   if (/^(in_|ic)/.test(d)) return tgIngBoton(d, msgId, responder);
+  if (d.indexOf('mt:') === 0) return tgMatchBoton(d, msgId, responder);
   if (!activo && d !== 'si') { responder('Este mensaje ya no está activo. Escribe /pagos para empezar de nuevo.'); tgQuitarBotones(msgId); return; }
   if (d.indexOf('t:') === 0 && c.paso === 'elegir') {
     const id = d.slice(2), i = c.sel.indexOf(id);
@@ -695,11 +696,11 @@ function revisarTelegram() {
   try {
     const p = PropertiesService.getScriptProperties();
     const r = tgApi('getUpdates', { offset: Number(p.getProperty('TG_OFFSET')) || 0, timeout: 0, allowed_updates: ['message', 'callback_query'] });
-    if (!r || !r.ok || !Array.isArray(r.result)) return;
-    r.result.forEach(u => {
+    if (r && r.ok && Array.isArray(r.result)) r.result.forEach(u => {
       p.setProperty('TG_OFFSET', String(u.update_id + 1)); // antes de procesar: nunca se procesa dos veces
       try { tgProcesar(u); } catch (err) {}
     });
+    try { tgMatchRevisar(); } catch (err) {}
   } finally {
     try { lock.releaseLock(); } catch (x) {}
   }
@@ -784,7 +785,8 @@ function pendAck() {
 // Lo que la app debe mostrar como "por reconocer".
 function pendientes() {
   const ack = pendAck(), lim = Date.now() - PEND_DIAS * 864e5;
-  return pendFilas().filter(p => !ack[p.id] && p.cr >= lim).map(p => { delete p.cr; return p; });
+  const mt = tgMatch();
+  return pendFilas().filter(p => !ack[p.id] && p.cr >= lim).map(p => { delete p.cr; if (mt[p.id] && mt[p.id].no) p.nm = 1; return p; });
 }
 function pendLimpiar() {
   const h = hojaPend(false);
@@ -894,7 +896,13 @@ function revisarCorreos() {
       try { const r = leerCorreoBanco(m.getFrom(), m.getSubject(), m.getPlainBody() || m.getBody(), m.getId()); if (r) lista.push(r); } catch (err) {}
     }));
     const nuevos = pendAgregar(lista);
+    let sueltos = nuevos;
     if (nuevos.length && tgToken() && tgChat()) {
+      const st = tgEstadoApp();
+      sueltos = nuevos.filter(p => !tgPreguntarCoincidencia(st, p));
+    }
+    if (sueltos.length && tgToken() && tgChat()) {
+      const nuevos = sueltos;
       const L = nuevos.map(p => '• ' + p.o + ' · ' + p.x + ' · ' + monedaTexto(p) + ' · ' + fechaCorta(p.d) + ' ' + horaTexto(p.h) + (p.p ? ' (pase entre tus cuentas)' : ''));
       tgEnviar('🔔 ' + (nuevos.length > 1 ? 'Detecté ' + nuevos.length + ' salidas nuevas' : 'Detecté una salida nueva') + ':\n\n' + L.join('\n') + '\n\nReconócelas en la campana de tu app. No cuentan en tu saldo hasta que lo hagas.');
     }
@@ -903,6 +911,110 @@ function revisarCorreos() {
   } finally {
     try { lock.releaseLock(); } catch (x) {}
   }
+}
+/* --- Relacionar lo detectado con lo planificado ---
+ * Si una salida (correo) o un ingreso (captura o texto) tiene EXACTAMENTE el mismo monto que un pago o cobro
+ * "Planeado", el bot pregunta si es ese, sea o no la fecha. Si dices Sí, ese planificado pasa a Real con la fecha
+ * del movimiento detectado. Si no respondes, también puedes confirmarlo en la campana de la app, y el bot te avisa
+ * que quedó registrado desde la app. */
+const MATCH_DIAS = 7; // la pregunta en Telegram sigue activa 7 días
+function tgMatch() { try { const c = JSON.parse(prop('TG_MATCH', '{}')); if (c && typeof c === 'object') return c; } catch (err) {} return {}; }
+function tgGuardarMatch(c) { PropertiesService.getScriptProperties().setProperty('TG_MATCH', JSON.stringify(c)); }
+function diaMs(d) { try { return aFecha(String(d)).getTime(); } catch (err) { return 0; } }
+// Planificados del mismo tipo con el mismo monto exacto, el más cercano a la fecha del movimiento primero (máx. 3).
+function coincidencias(st, p) {
+  if (!st || !Array.isArray(st.mov) || !p || p.p) return [];
+  const usd = p.mo === 'USD', m = Number(p.m), t0 = diaMs(p.d || tgHoy()), dd = v => Math.abs(diaMs(v.d) - t0);
+  return st.mov.filter(v => v && v.s === 'P' && v.t === p.t && !v.ab && Math.abs((usd ? (v.u !== undefined ? Number(v.u) : NaN) : Number(v.m)) - m) < 0.005)
+    .sort((a, b) => dd(a) - dd(b)).slice(0, 3);
+}
+function planDesc(v) { return String(v.x || v.c || 'Planificado'); }
+function ddmm(d) { const q = String(d).split('-'); return q.length === 3 ? q[2] + '/' + q[1] : String(d); }
+function tgBotonesCoincidencia(prefijo, M, ing) {
+  return M.map(v => [{ text: '✅ Sí, es ' + planDesc(v).slice(0, 34) + ' (' + ddmm(v.d) + ')', callback_data: prefijo + v.id }])
+    .concat([[{ text: ing ? 'No, es otro ingreso' : 'No, es otro gasto', callback_data: prefijo + 'n' }]]);
+}
+function tgTextoCoincidencia(M, ing) {
+  if (M.length > 1) return 'Tienes ' + M.length + (ing ? ' cobros planificados' : ' pagos planificados') + ' con el mismo monto. ¿Es alguno de estos?';
+  return (ing ? '¿Es tu cobro planificado ' : '¿Es tu pago planificado ') + planDesc(M[0]) + ' (' + (ing ? 'para el ' : 'vence el ') + fechaCorta(M[0].d) + ')?';
+}
+// Salida detectada en un correo: si coincide, pregunta en Telegram. Devuelve true si preguntó.
+function tgPreguntarCoincidencia(st, p) {
+  const M = coincidencias(st, p);
+  if (!M.length) return false;
+  const msg = tgEnviar('🔔 Detecté una salida: ' + p.o + ' · ' + p.x + ' · ' + monedaTexto(p) + ' · ' + fechaCorta(p.d) + (p.h ? ' ' + horaTexto(p.h) : '') + '\n\n' +
+    tgTextoCoincidencia(M, false) + '\n\nSi prefieres, confírmalo luego en la campana de tu app.', tgBotonesCoincidencia('mt:' + p.id + ':', M, false));
+  if (!msg) return false;
+  const mt = tgMatch();
+  mt[p.id] = { msg: msg, ids: M.map(v => String(v.id)), t: p.t, at: Date.now() };
+  tgGuardarMatch(mt);
+  return true;
+}
+// Marca el planificado como Real con la fecha del movimiento detectado (en la app y en la tabla Movimientos).
+function confirmarCoincidencia(pend, planId) {
+  const st = tgEstadoApp();
+  if (!st) return null;
+  const v = st.mov.find(x => x && String(x.id) === String(planId));
+  if (!v || v.s !== 'P') return null;
+  if ((st.ack || []).map(String).indexOf(String(pend.id)) >= 0 || st.mov.some(x => x && x.src === pend.id)) return null;
+  const ahora = Date.now(), fx = st.cfg && st.cfg.fx && Number(st.cfg.fx.r);
+  v.s = 'R'; v.pa = ahora; v.d = /^\d{4}-\d{2}-\d{2}$/.test(pend.d || '') ? pend.d : tgHoy(); v.src = pend.id;
+  v.ac = /efectivo/i.test(pend.o || '') ? 'Efectivo' : 'Bancos';
+  if (pend.mo === 'USD' && v.u !== undefined && fx) { v.r = fx; v.m = r2(Number(pend.m) * fx); }
+  st.ack = (st.ack || []).filter(x => x !== pend.id); st.ack.push(pend.id);
+  if (st.ack.length > 400) st.ack = st.ack.slice(-400);
+  st.ts = ahora;
+  guardarEstado(JSON.stringify(st), ahora);
+  const mov = SpreadsheetApp.getActive().getSheetByName('Movimientos');
+  const ult = mov ? Math.min(mov.getLastRow(), ULTIMA_FILA) : 0;
+  if (ult >= 5) {
+    const ids = mov.getRange(5, 1, ult - 4, 1).getValues();
+    for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(v.id)) {
+      mov.getRange(i + 5, 2).setValue(aFecha(v.d));
+      mov.getRange(i + 5, 6, 1, 2).setValues([[v.m, 'Real']]);
+      break;
+    }
+  }
+  return { desc: planDesc(v), m: v.m, ing: v.t === 'I' };
+}
+// Botones "mt:<detectado>:<planificado>" o "mt:<detectado>:n".
+function tgMatchBoton(d, msgId, responder) {
+  const k = d.split(':'), pid = k[1], plan = k[2], mt = tgMatch(), e = mt[pid];
+  tgQuitarBotones(msgId);
+  if (!e || e.msg !== msgId) { responder('Este mensaje ya no está activo.'); return; }
+  responder();
+  if (plan === 'n') {
+    mt[pid] = { no: 1, t: e.t, at: Date.now() }; tgGuardarMatch(mt);
+    tgEnviar('Entendido. Queda en la campana de tu app para que lo reconozcas como otro gasto.');
+    return;
+  }
+  const p = pendFilas().find(x => x.id === pid), r = p ? confirmarCoincidencia(p, plan) : null;
+  delete mt[pid]; tgGuardarMatch(mt);
+  tgEnviar(r ? '✅ Listo, marqué ' + r.desc + ' como pagado (' + soles(r.m) + '). Ya se ve en tu app.' : 'Ese pago ya no está pendiente o ya lo registraste en la app.');
+}
+// Cada minuto: si confirmaste en la app lo que el bot preguntó, quita los botones y te avisa.
+function tgMatchRevisar() {
+  const mt = tgMatch(), ids = Object.keys(mt);
+  if (!ids.length) return;
+  const abiertos = ids.filter(k => mt[k] && mt[k].msg);
+  const st = abiertos.length ? tgEstadoApp() : null, ack = {}, ahora = Date.now();
+  if (st) (st.ack || []).forEach(x => { ack[String(x)] = 1; });
+  let cambio = false;
+  ids.forEach(pid => {
+    const e = mt[pid] || {};
+    if (!e.msg) { if (ahora - (Number(e.at) || 0) > PEND_DIAS * 864e5) { delete mt[pid]; cambio = true; } return; }
+    const ing = e.t === 'I', v = st ? st.mov.find(x => x && x.src === pid) : null;
+    if (v || ack[pid]) {
+      tgQuitarBotones(e.msg);
+      if (v && (e.ids || []).indexOf(String(v.id)) >= 0) tgEnviar('✅ Registraste desde la app ' + (ing ? 'el cobro de ' : 'el pago de ') + planDesc(v) + ' (' + soles(v.m) + '). Ya quedó en tu hoja.');
+      else if (v) tgEnviar('👍 Lo registraste desde la app como ' + (ing ? 'otro ingreso' : 'otro gasto') + ': ' + String(v.x || v.c) + ' (' + soles(v.m) + ').');
+      else tgEnviar('👍 Lo descartaste desde la app.');
+      delete mt[pid]; cambio = true;
+    } else if (ahora - (Number(e.at) || 0) > MATCH_DIAS * 864e5) {
+      tgQuitarBotones(e.msg); delete mt[pid]; cambio = true;
+    }
+  });
+  if (cambio) tgGuardarMatch(mt);
 }
 function monedaTexto(p) { return (p.mo === 'USD' ? 'US$ ' + (Number(p.m) || 0).toFixed(2) : soles(p.m)); }
 function horaTexto(h) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(h || '')); if (!m) return ''; const n = Number(m[1]); return (n % 12 || 12) + ':' + m[2] + ' ' + (n < 12 ? 'a. m.' : 'p. m.'); }
@@ -1018,11 +1130,25 @@ function tgBorradorDeCaptura(o) {
   return { t: 'I', m: Math.round(Number(o.monto) * 100) / 100, mo: o.moneda === 'USD' ? 'USD' : 'PEN', x: String(o.persona || '').trim(), medio: String(o.medio || '').trim(),
     d: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') ? o.fecha : tgHoy(), h: /^\d{1,2}:\d{2}$/.test(o.hora || '') ? String(o.hora).padStart(5, '0') : '', c: 'Otros ingresos' };
 }
-function tgIngGuardar(c) {
+function tgIngPend(b) { return { id: 't-' + Date.now() + '-' + Math.floor(Math.random() * 1e6), o: 'Telegram' + (b.medio ? ' · ' + b.medio : ''), t: b.t, m: b.m, mo: b.mo, d: b.d, h: b.h, x: b.x || (b.t === 'I' ? 'Ingreso' : 'Gasto'), c: b.c, p: false }; }
+const TG_OTRO_BOTONES = [[{ text: 'Sí', callback_data: 'in_mas' }, { text: 'No, eso es todo', callback_data: 'in_fin' }]];
+// sinMatch = true cuando ya dijiste que no es un cobro planificado.
+function tgIngGuardar(c, sinMatch) {
   const b = c.b;
   if (!b) return;
-  const p = { id: 't-' + Date.now() + '-' + Math.floor(Math.random() * 1e6), o: 'Telegram' + (b.medio ? ' · ' + b.medio : ''), t: b.t, m: b.m, mo: b.mo, d: b.d, h: b.h, x: b.x || (b.t === 'I' ? 'Ingreso' : 'Gasto'), c: b.c, p: false };
+  if (!sinMatch && b.t === 'I') {
+    const M = coincidencias(tgEstadoApp(), b);
+    if (M.length) {
+      tgQuitarBotones(c.msg);
+      c.paso = 'match';
+      c.msg = tgEnviar(tgTextoCoincidencia(M, true), tgBotonesCoincidencia('icm:', M, true));
+      tgGuardarIng(c);
+      return;
+    }
+  }
+  const p = tgIngPend(b);
   pendAgregar([p]);
+  if (sinMatch) { const mt = tgMatch(); mt[p.id] = { no: 1, t: p.t, at: Date.now() }; tgGuardarMatch(mt); }
   tgQuitarBotones(c.msg);
   c.b = null; c.paso = 'otro';
   c.msg = tgEnviar('Listo ✅ ' + (b.t === 'I' ? 'Lo registré en tu app: ya cuenta en tu saldo. Te aviso en la campana por si quieres editarlo.' : 'Quedó en tu app por reconocer (campana). No cuenta en tu saldo hasta que lo reconozcas.') + '\n\n¿Tuviste otro ingreso?', [[{ text: 'Sí', callback_data: 'in_mas' }, { text: 'No, eso es todo', callback_data: 'in_fin' }]]);
@@ -1077,6 +1203,18 @@ function tgIngBoton(d, msgId, responder) {
   }
   if (!c.b) return;
   if (d === 'ic_ok') return tgIngGuardar(c);
+  if (d.indexOf('icm:') === 0) {
+    const plan = d.slice(4);
+    if (plan === 'n') return tgIngGuardar(c, true);
+    const p = tgIngPend(c.b);
+    pendAgregar([p]);
+    const r = confirmarCoincidencia(p, plan);
+    tgQuitarBotones(msgId);
+    c.b = null; c.paso = 'otro';
+    c.msg = tgEnviar((r ? 'Listo ✅ Marqué ' + r.desc + ' como cobrado (' + soles(r.m) + '). Ya se ve en tu app.' : 'Ese cobro ya no estaba pendiente, así que lo dejé como ingreso nuevo en tu app.') + '\n\n¿Tuviste otro ingreso?', TG_OTRO_BOTONES);
+    tgGuardarIng(c);
+    return;
+  }
   if (d === 'ic_mal') { tgQuitarBotones(msgId); c.b = null; c.paso = 'texto'; c.msg = null; tgGuardarIng(c); tgEnviar('Ok, lo descarté. Envíame otra captura o escríbelo así: 50 Juan Yape'); return; }
   if (d === 'ic_cat') {
     const L = c.b.t === 'I' ? tgCatsIngreso() : tgCatsGasto();
