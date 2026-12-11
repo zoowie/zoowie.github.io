@@ -1090,6 +1090,8 @@ function tgBorradorTexto(b, intro) {
 }
 const TG_BORRADOR_BOTONES = [[{ text: '✅ Confirmar', callback_data: 'ic_ok' }], [{ text: '✏️ Cambiar categoría', callback_data: 'ic_cat' }], [{ text: '❌ Está mal', callback_data: 'ic_mal' }]];
 function tgMostrarBorrador(c, b, intro) {
+  // Si el ingreso coincide (mismo monto) con un cobro planificado, pregunta directo si es ese, sin pedir "Confirmar".
+  if (b.t === 'I' && coincidencias(tgEstadoApp(), b).length) { c.b = b; return tgIngGuardar(c); }
   tgQuitarBotones(c.msg);
   c.paso = 'confirmar'; c.b = b;
   c.msg = tgEnviar(tgBorradorTexto(b, intro), TG_BORRADOR_BOTONES);

@@ -376,8 +376,7 @@ test('si en la app lo reconoces como otro gasto o lo descartas, el bot también 
 test('ingreso por captura con el mismo monto que un cobro planificado: pregunta y "Sí" lo marca cobrado', () => {
   const s = load(Object.assign({ GEMINI_KEY: 'K' }, BASE), { gemini: { es_comprobante: true, monto: 50, moneda: 'PEN', fecha: HOY, hora: '13:20', persona: 'Juan', medio: 'Yape' } });
   estadoApp(s, { mov: PLAN.map(x => Object.assign({}, x)) });
-  s.foto();
-  s.tocar('ic_ok');
+  s.foto(); // coincide: pregunta directo, sin "Confirmar"
   assert.strictEqual(s.ultimo().body.text, '🔗 Leí tu captura y encontré este ingreso que coincide con un cobro que tenías planificado:\n\nRecibiste: S/ 50.00 de Juan · Yape · hoy 1:20 p. m.\nPlanificado: Pago web Juan · S/ 50.00 · para el 30/12/2026\n\n¿Es el mismo cobro?');
   assert.deepStrictEqual(s.ultimo().body.reply_markup.inline_keyboard.map(f => f[0].callback_data), ['icm:904', 'icm:n']);
   assert.strictEqual(s.pend().length, 0, 'todavía no guarda nada');
@@ -391,7 +390,7 @@ test('ingreso por captura con el mismo monto que un cobro planificado: pregunta 
 test('ingreso: "No, es otro ingreso" lo registra como siempre y la app no vuelve a preguntar', () => {
   const s = load(BASE);
   estadoApp(s, { mov: [Object.assign({}, PLAN[3])] });
-  s.decir('/ingreso'); s.tocar('in_txt'); s.decir('50 Juan Yape'); s.tocar('ic_ok');
+  s.decir('/ingreso'); s.tocar('in_txt'); s.decir('50 Juan Yape');
   assert.match(s.ultimo().body.text, /^🔗 Leí tu mensaje y encontré este ingreso que coincide con un cobro que tenías planificado:[\s\S]*Pago web Juan/);
   s.tocar('icm:n');
   assert.match(s.ultimo().body.text, /^Listo ✅ Lo registré en tu app/);
