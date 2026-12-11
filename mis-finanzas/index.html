@@ -259,7 +259,8 @@ h2{font-size:17px;font-weight:600;color:var(--tx);margin:28px 0 12px}
 /* Por reconocer (detectados) */
 .av.pq{color:var(--tx2)}.av.pq b{color:var(--tx)}.av.pq .pqcat{display:inline;font-weight:600}
 .pqb{display:flex;gap:6px;flex-wrap:nowrap;margin-top:10px}.pqb .pill{margin-top:0!important;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;padding:6px 10px;flex:0 1 auto;min-width:0}.pqb .pill .ic{width:14px;height:14px}
-.pqb .pqok{background:var(--ac);border-color:var(--ac);color:#fff}
+.pqb .pqok,.pqm .pqok{background:var(--ac);border-color:var(--ac);color:#fff}
+.pqm{margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(47,84,235,.07)}.pqmr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.pqmr>span{display:flex;flex-direction:column;min-width:0}.pqmr .pill{margin-top:0!important;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;padding:6px 10px}.pqmr .pill .ic{width:14px;height:14px}
 .pqh{margin:0 0 10px}.pqh b{display:block;font-size:14px}.pqh .mut{display:block;margin-top:2px}
 .pqsep{border-top:1px solid var(--line);margin:6px 0 12px}
 .card.pqc{border:1px dashed var(--line);background:var(--raised)}.card.pqc .av.pq{background:var(--card)}
@@ -458,10 +459,13 @@ let gs={on:false,url:'',token:'',busy:false,dirty:false,status:'off',err:'',at:0
    Llegan de la hoja con cada carga. No cuentan en tu saldo hasta que los reconoces (doble verificación). */
 let pq=[];try{const r=JSON.parse(localStorage.getItem('cf_pq')||'[]');if(Array.isArray(r))pq=r}catch(e){}
 const pqDone=id=>(st.ack||[]).includes(id)||st.mov.some(v=>v.src===id);
-function pqList(){return pq.filter(p=>p&&p.id&&p.t!=='I'&&!pqDone(p.id)).sort((a,b)=>(a.d+(a.h||''))<(b.d+(b.h||''))?1:-1)}
+// Pagos o cobros planificados con el MISMO monto exacto (cualquier fecha; el más cercano a la fecha detectada primero).
+function pqMatch(p){if(!p||p.p||p.nm||!st||!Array.isArray(st.mov))return [];const usd=p.mo==='USD',m=+p.m,t0=new Date((p.d||todayS())+'T12:00').getTime(),dd=v=>Math.abs(new Date(v.d+'T12:00').getTime()-t0);
+  return st.mov.filter(v=>v&&v.s==='P'&&v.t===p.t&&!v.ab&&Math.abs((usd?(v.u!==undefined?+v.u:NaN):+v.m)-m)<0.005).sort((a,b)=>dd(a)-dd(b)).slice(0,3)}
+function pqList(){return pq.filter(p=>p&&p.id&&(p.t!=='I'||pqMatch(p).length)&&!pqDone(p.id)).sort((a,b)=>(a.d+(a.h||''))<(b.d+(b.h||''))?1:-1)}
 // Ingresos confirmados en Telegram: se registran solos (cuentan en tu saldo) y quedan como aviso en la campana
 // hasta que tocas "De acuerdo" o los editas.
-function pqIngresar(){let n=0;pq.filter(p=>p&&p.id&&p.t==='I'&&!pqDone(p.id)).forEach(p=>{let id=Date.now()+n;while(st.mov.some(x=>x.id===id))id++;
+function pqIngresar(only){let n=0;pq.filter(p=>p&&p.id&&p.t==='I'&&!pqDone(p.id)&&(only?p.id===only:!pqMatch(p).length)).forEach(p=>{let id=Date.now()+n;while(st.mov.some(x=>x.id===id))id++;
   st.mov.push({id,n:p.x||'Ingreso',t:'I',c:pqCat(p),d:p.d||todayS(),m:pqMonto(p),s:'R',x:(p.x||'Ingreso')+(p.mo==='USD'?' (US$ '+(+p.m).toFixed(2)+')':''),src:p.id,auto:1,o:p.o,h:p.h||'',pa:Date.now()});n++});
   if(n)save();return n}
 const ingList=()=>st.mov.filter(v=>v.auto&&v.src&&!(st.ack||[]).includes(v.src)).sort((a,b)=>b.id-a.id);
@@ -483,7 +487,11 @@ function pqCat(p){if(p.c&&CATS[p.t].includes(p.c))return p.c;
   return CATS.I.includes('Otros ingresos')?'Otros ingresos':CATS.I[0]}
 function pqMonto(p){return p.mo==='USD'?Math.round(p.m*st.cfg.fx.r*100)/100:+p.m}
 function pqTexto(p){return (p.mo==='USD'?'US$ '+(+p.m).toFixed(2)+' (≈ '+money(pqMonto(p))+')':money(+p.m))}
-function pqItem(p){const tit=p.p?'Pase entre tus cuentas':(p.t==='I'?'Ingreso':'Salida')+' · '+p.o;
+function pqMtHtml(p,M){const ing=p.t==='I';return `<div class="pqm"><span class="mut"><b>🔗 ${ing?'Encontré este ingreso que coincide con '+(M.length>1?M.length+' cobros que tenías planificados (mismo monto). ¿Cuál es?':'un cobro que tenías planificado. ¿Es el mismo?'):'El monto que salió es igual a '+(M.length>1?M.length+' gastos que tenías planificados. ¿Cuál es?':'un gasto que tenías planificado. ¿Es el mismo?')}</b></span>${M.map(v=>`<div class="pqmr"><span><b>${esc(v.x||v.c)}</b><span class="mut">${ing?'Para el':'Vence el'} ${esc(fd(v.d))}</span></span><button class="pill pqok" data-a="pqmt" data-v="${esc(p.id)}|${v.id}">${I('check')}${ing?'Sí, es ese cobro':'Sí, es ese pago'}</button></div>`).join('')}</div>`}
+function pqItem(p){const M=pqMatch(p);if(M.length&&!p.p){const ing=p.t==='I';
+  return `<div class="av info pq"><span>${I(ing?'plus':'card')}</span><div><b>${esc((ing?'Ingreso':'Salida')+' · '+p.o)} · ${esc(p.x||p.o)}</b><span class="mut">${pqTexto(p)} · ${esc(pqFecha(p))}</span>${pqMtHtml(p,M)}
+  <div class="pqb">${ing?`<button class="pill" data-a="pqin" data-v="${esc(p.id)}">No, es otro ingreso</button>`:`<button class="pill" data-a="pqok" data-v="${esc(p.id)}">Es otro gasto</button><button class="pill" data-a="pqed" data-v="${esc(p.id)}">Editar</button><button class="pill" data-a="pqno" data-v="${esc(p.id)}">${ui.arm==='pq'+p.id?'¿Seguro?':'Descartar'}</button>`}</div></div></div>`}
+  const tit=p.p?'Pase entre tus cuentas':(p.t==='I'?'Ingreso':'Salida')+' · '+p.o;
   return `<div class="av info pq"><span>${I(p.t==='I'?'plus':'card')}</span><div><b>${esc(tit)} · ${esc(p.x||p.o)}</b><span class="mut">${pqTexto(p)} · ${esc(pqFecha(p))}${p.p?' · '+esc(p.o):''}</span>
   <span class="mut">${p.p?'Detectado como pase entre tus cuentas: no se cuenta como gasto.':'Categoría sugerida: <b class="pqcat">'+esc(pqCat(p))+'</b>'}</span>
   <div class="pqb">${p.p?`<button class="pill" data-a="pqno" data-v="${esc(p.id)}">Ok</button><button class="pill" data-a="pqed" data-v="${esc(p.id)}">Sí es un gasto</button>`
@@ -982,6 +990,10 @@ function act(a,v){const v0=v;
   else if(a==='open')openSheet(v);
   else if(a==='pqok'){const p=pq.find(x=>x.id===v);if(p&&!pqDone(p.id)){let id=Date.now();while(st.mov.some(x=>x.id===id))id++;const x=(p.x||p.o)+(p.mo==='USD'?' (US$ '+(+p.m).toFixed(2)+')':'');
     st.mov.push({id,ac:window.acFrom?acFrom(p.o):undefined,n:p.x||p.o,t:p.t,c:pqCat(p),d:p.d||todayS(),m:pqMonto(p),s:'R',x,src:p.id,pa:Date.now()});ackAdd(p.id);ui.mes=(p.d||todayS()).slice(0,7);save();pqToast('Reconocido: '+x+' · '+money(pqMonto(p)))}}
+  else if(a==='pqmt'){const k=String(v).split('|'),p=pq.find(x=>x.id===k[0]),w=st.mov.find(x=>String(x.id)===k[1]);
+    if(p&&w&&w.s==='P'&&!pqDone(p.id)){w.s='R';w.pa=Date.now();w.d=p.d||todayS();w.src=p.id;if(window.acFrom)w.ac=acFrom(p.o);if(p.mo==='USD'&&w.u!==undefined&&st.cfg.fx){w.r=st.cfg.fx.r;w.m=pqMonto(p)}
+      ackAdd(p.id);ui.mes=w.d.slice(0,7);save();pqToast((p.t==='I'?'Cobro registrado: ':'Pago registrado: ')+(w.x||w.c)+' · '+money(w.m))}}
+  else if(a==='pqin'){if(pqIngresar(v))pqToast('Ingreso registrado')}
   else if(a==='ingok'){ackAdd(v);save()}
   else if(a==='inged'){const w=st.mov.find(x=>String(x.id)===v0);if(w){ui.av=false;ui.me={id:w.id,t:w.t,m:String(w.m),x:w.x,d:w.d,c:w.c,s:w.s,sc:'one',u:false,n:0}}}
   else if(a==='pqno'){const p=pq.find(x=>x.id===v);if(p&&(p.p||ui.arm==='pq'+v)){ackAdd(v);ui.arm=null;save()}else ui.arm='pq'+v}
@@ -1288,7 +1300,7 @@ function avSheet(){if(!ui.avOn){ui.avOn=true;ui.avs={};ui.avo={}}
   const G={pq:pqList().map(pqItem),ing:ingList().map(ingItem),pag:[],top:[],aho:[],sal:[],tip:[]};
   avisos().forEach(a=>G[avKey(a)].push(`<div class="av ${a.k}"><span>${ICO[a.k]}</span><div><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span>${a.b?`<br><button class="pill" data-a="${a.a}" data-v="${a.v}">${a.b}</button>`:''}</div></div>`));
   const L=AVG.filter(([k])=>G[k].length),need=L.filter(([k])=>k!=='tip'),ok=need.every(([k])=>ui.avs[k]),P=G.pq.length+G.ing.length>0;
-  const sub={pq:'Detectadas en tus correos. No cuentan hasta que las reconozcas.',ing:'Los confirmaste en Telegram. Ya cuentan en tu saldo.'};
+  const sub={pq:'Detectadas en tus correos o en Telegram. No cuentan hasta que las reconozcas.',ing:'Los confirmaste en Telegram. Ya cuentan en tu saldo.'};
   return `<div class="ov" ${ok?'data-a="avx"':''}></div><div class="sh avs"><h3>Avisos de hoy</h3>${L.length?L.map(([k,t])=>`<div class="avg ${ui.avo[k]?'open':''}"><button class="avgh" data-a="avg" data-v="${k}"><span>${t}${k!=='tip'&&!ui.avs[k]?'<i class="nw"></i>':''}</span><span><b>${G[k].length}</b>${ui.avo[k]?I('up'):I('down')}</span></button>${ui.avo[k]?`<div class="avgb">${sub[k]?`<div class="mut" style="margin:0 0 8px">${sub[k]}</div>`:''}${G[k].join('')}</div>`:''}</div>`).join(''):'<p class="mut">Todo en orden. No hay avisos.</p>'}
   <button class="pri" ${ok?'data-a="avx"':'disabled'}>${P?'Revisar después':'Entendido'}</button>${ok?'':'<div class="mut" style="text-align:center;margin-top:6px;font-size:12px">Abre cada categoría para continuar (Consejos es opcional).</div>'}</div>`}
 

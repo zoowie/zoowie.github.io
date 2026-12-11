@@ -1053,3 +1053,81 @@ test('producción: un pase entre cuentas no cambia el saldo total y llega a la h
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
+
+// ---- Lo detectado que coincide (monto exacto) con un pago o cobro planificado ----
+async function abrirConPlan(key, pend, mov) {
+  const sh = sheetConPend(pend);
+  const est = JSON.stringify({ cfg: { s0: 100, ok: true }, mov, ts: 1 });
+  sh.db.ts = 1; sh.db.state = est;
+  const o = await open({ init: GS_INIT(key, `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`), reply: sh.reply, keepAvisos: true });
+  if (!(await o.page.evaluate(() => pq.length))) await dismissAvisos(o.page);
+  await o.page.waitForFunction(() => pq.length > 0 && gs.status === 'ok' && !gs.busy, null, { timeout: 10000 });
+  await abrirGruposPq(o.page);
+  return Object.assign(o, { sh });
+}
+const PLANES = [
+  { id: 801, t: 'G', c: 'Servicios', d: '2027-01-15', m: 10, s: 'P', x: 'Cuota Celular', n: 'Cuota Celular' },
+  { id: 802, t: 'G', c: 'Deudas', d: '2026-11-15', m: 12, s: 'P', x: 'Otra cuota', n: 'Otra cuota' },
+  { id: 803, t: 'I', c: 'Freelance', d: '2027-02-01', m: 50, s: 'P', x: 'Pago web Juan', n: 'Pago web Juan' }
+];
+
+test('coincidencia: la campana pregunta si la salida es el pago planificado y "Sí" lo marca pagado', async () => {
+  const { ctx, page, errors, sh } = await abrirConPlan('mt1', [PEND[0]], PLANES.map(x => Object.assign({}, x)));
+  const it = await page.textContent('.sh .av.pq');
+  assert.match(it, /Salida · Débito BCP · Okt Betano PE[\s\S]*El monto que salió es igual a un gasto que tenías planificado\. ¿Es el mismo\?[\s\S]*Cuota Celular[\s\S]*Vence el 15\/01\/2027[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar/);
+  assert.doesNotMatch(it, /Otra cuota/, 'solo con el monto exacto');
+  for (const w of [320, 390]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    const sobra = await page.locator('.sh .av.pq').first().evaluate(el => el.scrollWidth - el.clientWidth);
+    assert.ok(sobra <= 0, 'sin desbordar a ' + w + ' px');
+    const tops = await page.locator('.sh .av.pq .pqb .pill').evaluateAll(b => b.map(x => Math.round(x.getBoundingClientRect().top)));
+    assert.ok(tops.every(t => t === tops[0]), 'botones en una fila a ' + w + ' px');
+  }
+  await page.click('.sh [data-a="pqmt"][data-v="c-1|801"]');
+  const v = await page.evaluate(() => st.mov.find(x => x.id === 801));
+  assert.deepStrictEqual([v.s, v.d, v.src, v.m], ['R', HOYS, 'c-1', 10]);
+  assert.strictEqual(await page.evaluate(() => st.mov.length), 3, 'no crea un gasto nuevo');
+  assert.match(await page.textContent('#tip'), /Pago registrado: Cuota Celular/);
+  assert.strictEqual(await page.evaluate(() => pqList().length), 0);
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy && !gs.dirty, null, { timeout: 15000 });
+  const g = JSON.parse(sh.db.state);
+  assert.ok(g.ack.includes('c-1'));
+  assert.strictEqual(g.mov.find(x => x.id === 801).src, 'c-1', 'la hoja recibe el pago con su origen (así el bot sabe que lo confirmaste en la app)');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('coincidencia: "Es otro gasto" lo registra aparte y el pago planificado sigue pendiente', async () => {
+  const { ctx, page, errors } = await abrirConPlan('mt2', [PEND[0]], PLANES.map(x => Object.assign({}, x)));
+  await page.click('.sh [data-a="pqok"][data-v="c-1"]');
+  assert.strictEqual(await page.evaluate(() => st.mov.find(x => x.id === 801).s), 'P');
+  assert.strictEqual(await page.evaluate(() => st.mov.filter(x => x.src === 'c-1' && x.id !== 801).length), 1);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('coincidencia: un ingreso con el monto de un cobro planificado espera confirmación (no entra solo)', async () => {
+  const { ctx, page, errors } = await abrirConPlan('mt3', [PEND[2]], PLANES.map(x => Object.assign({}, x)));
+  assert.strictEqual(await page.evaluate(() => st.mov.filter(x => x.src === 't-3').length), 0, 'no se registró solo');
+  const it = await page.textContent('.sh .av.pq');
+  assert.match(it, /Ingreso · Telegram · Yape · Juan Prueba[\s\S]*Encontré este ingreso que coincide con un cobro que tenías planificado\. ¿Es el mismo\?[\s\S]*Pago web Juan[\s\S]*Para el 01\/02\/2027[\s\S]*Sí, es ese cobro[\s\S]*No, es otro ingreso/);
+  await page.click('.sh [data-a="pqmt"][data-v="t-3|803"]');
+  const v = await page.evaluate(() => st.mov.find(x => x.id === 803));
+  assert.deepStrictEqual([v.s, v.d, v.src], ['R', HOYS, 't-3']);
+  assert.match(await page.textContent('#tip'), /Cobro registrado: Pago web Juan/);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('coincidencia: "No, es otro ingreso" lo registra como ingreso nuevo; si ya dijiste No en Telegram, entra solo', async () => {
+  const { ctx, page, errors } = await abrirConPlan('mt4', [PEND[2]], PLANES.map(x => Object.assign({}, x)));
+  await page.click('.sh [data-a="pqin"][data-v="t-3"]');
+  const m = await page.evaluate(() => st.mov.find(x => x.src === 't-3'));
+  assert.deepStrictEqual([m.t, m.m, m.s, m.auto], ['I', 50, 'R', 1]);
+  assert.strictEqual(await page.evaluate(() => st.mov.find(x => x.id === 803).s), 'P');
+  await ctx.close();
+  const b = await abrirConPlan('mt5', [Object.assign({}, PEND[2], { id: 't-4', nm: 1 }), PEND[0]], PLANES.map(x => Object.assign({}, x)));
+  assert.strictEqual(await b.page.evaluate(() => st.mov.filter(x => x.src === 't-4').length), 1, 'con nm entra directo');
+  assert.deepStrictEqual(errors.concat(b.errors), []);
+  await b.ctx.close();
+});
