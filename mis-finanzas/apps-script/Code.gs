@@ -734,7 +734,7 @@ const PEND_DIAS = 60;                      // se guardan 60 días
 // Se leen todos los correos de estos bancos; solo se toman los que indican una salida de dinero.
 const CORREO_REMITENTES = ['yape.pe', 'netinterbank.com.pe', 'interbank.pe', 'notificacionesbcp.com.pe', 'bcp.com.pe', 'viabcp.com'];
 // Correos que no son una salida aunque traigan un monto (rechazos, publicidad, claves, avisos de cuenta).
-const CORREO_NO_SALIDA = /rechaz|cambio de moneda|clave|c[oó]digo de verificaci|afiliaci|registro|fue creada|t[eé]rminos|estado de cuenta|informaci[oó]n de tu cr[eé]dito|comprobante electr[oó]nico|te yapearon|recibiste|abono|dep[oó]sito recibido|promoci|descubre|beneficio|gana|sorteo|fraude/i;
+const CORREO_NO_SALIDA = /entre mis cuentas|rechaz|cambio de moneda|clave|c[oó]digo de verificaci|afiliaci|registro|fue creada|t[eé]rminos|estado de cuenta|informaci[oó]n de tu cr[eé]dito|comprobante electr[oó]nico|te yapearon|recibiste|abono|dep[oó]sito recibido|promoci|descubre|beneficio|gana|sorteo|fraude/i;
 // Palabras que indican que salió dinero.
 const CORREO_SALIDA = /realizaste|acabas de yapear|pago exitoso|tu pago en|constancia de (pago|transferencia|yapeo|plin|operaci|retiro|env[ií]o)|transferiste|enviaste|pagaste|consumo|retiro|disposici[oó]n de efectivo|pago de servicio|pago de tarjeta|debitamos|cargo/i;
 const HORAS_INGRESOS = [15, 21];           // Telegram pregunta por tus ingresos a estas horas (Lima)
@@ -815,7 +815,8 @@ function leerMonto(t) {
   return m ? { m: Number(m[2].replace(/,/g, '')), mo: m[1] === 'S/' ? 'PEN' : 'USD' } : null;
 }
 function campo(t, etiqueta, fin) {
-  const re = new RegExp(etiqueta + '\\s*:?\\s*(.+?)\\s*(?:\\n|' + (fin || '$^') + ')', 'i');
+  // La etiqueta debe ser la palabra completa ("Monto" no debe tomar "Montos").
+  const re = new RegExp(etiqueta + '(?![A-Za-zÁÉÍÓÚáéíóúñ])\\s*:?\\s*(.+?)\\s*(?:\\n|' + (fin || '$^') + ')', 'i');
   const m = re.exec(t);
   return m ? m[1].trim() : '';
 }
@@ -840,7 +841,7 @@ function leerCorreoGenerico(de, asunto, cuerpo, msgId) {
   const t = limpiarTexto(cuerpo), cab = asunto + ' ' + t.slice(0, 400);
   if (CORREO_NO_SALIDA.test(asunto) || CORREO_NO_SALIDA.test(t.slice(0, 200)) || !CORREO_SALIDA.test(cab)) return null;
   const f = leerFechaHora(t);
-  const mon = leerMonto(campo(t, 'Monto total') || campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || campo(t, 'Importe') || campo(t, 'Total') || campo(t, 'Monto') || t);
+  const mon = leerMonto(campo(t, 'Monto total') || campo(t, 'Monto enviado') || campo(t, 'Monto transferido') || campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || campo(t, 'Importe') || campo(t, 'Total') || campo(t, 'Monto') || t);
   if (!mon || !(mon.m > 0) || !f) return null;
   const dest = campo(t, 'Destinatario') || campo(t, 'Beneficiario') || campo(t, 'Nombre del Beneficiario');
   const x = (campo(t, 'Comercio') || campo(t, 'Empresa') || campo(t, 'Servicio') || dest || asunto).replace(/\b\d{6,}\b/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -874,6 +875,13 @@ function leerCorreoConocido(de, asunto, cuerpo, msgId) {
     mon = leerMonto(campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || campo(t, 'Monto') || t);
     x = (campo(t, 'Comercio') || campo(t, 'Destinatario') || campo(t, 'Empresa') || campo(t, 'Servicio')).replace(/\b\d{6,}\b/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
     propio = /plin|transferencia/i.test(o) && esPropio(campo(t, 'Destinatario'));
+  } else if (de.indexOf('bcp') >= 0 && /realizaste un yapeo/i.test(t)) {
+    // Yapeo hecho desde la app del BCP ("Constancia de Yapeo a Celular")
+    o = 'Yape BCP';
+    mon = leerMonto(campo(t, 'Monto enviado') || t);
+    const dest = campo(t, 'Enviado a').replace(/\*+/g, ' ').replace(/\b\d[\d ]*\b/g, ' ').replace(/\s+/g, ' ').trim();
+    x = dest ? 'Yapeo a ' + dest : 'Yapeo a celular';
+    propio = esPropio(dest);
   } else if (de.indexOf('bcp') >= 0 && /realizaste un consumo/i.test(t)) {
     o = /cr[eé]dito/i.test(asunto + ' ' + t.slice(0, 300)) ? 'Crédito BCP' : 'Débito BCP';
     const mm = /consumo de\s+(?:S\/|US\$)\s*[\d,.]+\s+con tu\s+[^.]*?\s+en\s+(.+?)\.\s/i.exec(t);

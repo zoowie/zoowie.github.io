@@ -59,6 +59,10 @@ const CORREOS = {
   publicidad: { de: 'bcpcomunica@email.bcp.com.pe', asunto: '¡GANASTE CON TU APP! Descubre los beneficios de realizar un pago de servicios',
     cuerpo: 'Paga tus servicios desde S/ 28.90 y gana. Válido hasta el 08 de diciembre de 2026 - 11:59 PM' },
   claveBcp: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Constancia de Configuración de Clave', cuerpo: 'Realizaste el cambio de clave el 08 de diciembre de 2026 - 01:00 PM. Cargo S/ 0.00' },
+  yapeoBcp: { de: 'BCP Notificaciones <notificaciones@notificacionesbcp.com.pe>', asunto: 'Constancia de Yapeo a Celular - Servicio de Notificaciones BCP',
+    cuerpo: '| Hola *Ana Lucía,* Realizaste un yapeo a celular de *S/ 6.00* desde tu *Clasica Soles.* A continuación, te enviamos los datos de tu operación. |\n| |\n| *Montos* |\n| |\n\n| |\n| Monto enviado | *S/ 6.00* |\n\n| |\n| *Datos de la operación* |\n| Operación realizada | *Yapear a celular* |\n| Fecha y hora | *18 de diciembre de 2026 - 08:29 PM* |\n| Enviado a | *Ju*** Pe*** G.* *** **2 071 |\n| Destino | *Banco Prueba* |\n| Número de operación | [*00000000*](#) |' },
+  entreMisCuentas: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Constancia de Transferencia Entre mis Cuentas - Servicio de Notificaciones BCP',
+    cuerpo: '| Hola *Ana,* Realizaste una transferencia de *S/ 5.00* desde tu *Clasica.* |\n| *Montos* |\n| Monto transferido | *S/ 5.00* |\n| Fecha y hora | *17 de diciembre de 2026 - 02:50 PM* |' },
   rechazo: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Se rechazó tu compra por fondos insuficientes', cuerpo: 'Se rechazó tu compra de S/ 20.00 el 08 de diciembre de 2026 - 01:00 PM' }
 };
 
@@ -405,4 +409,16 @@ test('sin el monto exacto no pregunta nada (ni con planificados ya pagados o abo
   s.ctx.revisarCorreos();
   assert.match(s.ultimo().body.text, /Detecté una salida nueva/);
   assert.strictEqual(s.props.TG_MATCH, undefined);
+});
+
+test('lee los yapeos hechos desde la app del BCP ("Constancia de Yapeo a Celular") y no cuenta los pases entre tus cuentas BCP', () => {
+  const s = load(BASE, { correos: ['yapeoBcp', 'entreMisCuentas', 'bcp', 'yapeo', 'pagoYape'] });
+  estadoApp(s);
+  const n = s.ctx.revisarCorreos();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(n.map(p => [p.o, p.m, p.d, p.h, p.x]))), [
+    ['Yape BCP', 6, '2026-12-18', '20:29', 'Yapeo a Ju Pe G.'],
+    ['Débito BCP', 10, '2026-12-08', '14:27', 'Okt Tienda Prueba PE'],
+    ['Yape', 5, '2026-12-06', '11:47', 'PAGOEFECTIVO'],
+    ['Yape', 15.82, '2026-12-07', '19:53', 'TIENDA-PRUEBA']]);
+  assert.match(s.ultimo().body.text, /Detecté 4 salidas nuevas/, 'varios correos juntos llegan todos en un solo aviso');
 });
