@@ -931,6 +931,10 @@ test('por reconocer: va en su propia cajita (no en la campana) con el ingreso re
   // La campana ya no lista lo detectado: solo ofrece abrir la cajita.
   await page.click('.tbtn [data-a="av"]');
   assert.strictEqual(await page.locator('.sh.avs .av.pq').count(), 0);
+  // Abierta a mano: "Entendido" solo cierra, no abre la cajita.
+  await page.click('.sh.avs .pri');
+  assert.strictEqual(await page.locator('.sh').count(), 0, 'Entendido de la campana manual no abre Por reconocer');
+  await page.click('.tbtn [data-a="av"]');
   await page.click('.sh.avs .rqgo');
   assert.strictEqual(await page.locator('.sh.rqs .av.pq').count(), 3);
   await page.click('.sh.rqs .pri[data-a="rqx"]');

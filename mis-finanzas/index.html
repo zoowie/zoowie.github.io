@@ -989,7 +989,7 @@ function act(a,v){const v0=v;
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
   else if(a==='filt')ui.filt=v;
   else if(a==='av'){ui.av=true;ui.avMan=true} // abierta a mano: Entendido libre (revisar cada categoría solo al entrar)
-  else if(a==='avx'){ui.av=false;if(!gs.boot&&gs.on){gs.boot=true;gs.rqWait=true;gsLoadNow()}else if(pqList().length||ingList().length)ui.rq=true}
+  else if(a==='avx'){ui.av=false;if(!gs.boot&&gs.on){gs.boot=true;gs.rqWait=true;gsLoadNow()}else if(!ui.avMan&&(pqList().length||ingList().length))ui.rq=true}
   else if(a==='rq'){ui.av=false;ui.rq=true}
   else if(a==='rqx')ui.rq=false;
   else if(a==='open')openSheet(v);
