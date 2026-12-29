@@ -988,7 +988,7 @@ function act(a,v){const v0=v;
   else if(a==='gslx'){gsLoaderOff();gs.noLoader=true}
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
   else if(a==='filt')ui.filt=v;
-  else if(a==='av')ui.av=true;
+  else if(a==='av'){ui.av=true;ui.avMan=true} // abierta a mano: Entendido libre (revisar cada categoría solo al entrar)
   else if(a==='avx'){ui.av=false;if(!gs.boot&&gs.on){gs.boot=true;gs.rqWait=true;gsLoadNow()}else if(pqList().length||ingList().length)ui.rq=true}
   else if(a==='rq'){ui.av=false;ui.rq=true}
   else if(a==='rqx')ui.rq=false;
@@ -1307,7 +1307,7 @@ function avKey(a){const t=a.t;return /cuota/i.test(t)?'pag':/límite|tope/i.test
 function avSheet(){if(!ui.avOn){ui.avOn=true;ui.avs={};ui.avo={}}
   const G={pq:[],ing:[],pag:[],top:[],aho:[],sal:[],tip:[]};
   avisos().forEach(a=>G[avKey(a)].push(`<div class="av ${a.k}"><span>${ICO[a.k]}</span><div><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span>${a.b?`<br><button class="pill" data-a="${a.a}" data-v="${a.v}">${a.b}</button>`:''}</div></div>`));
-  const L=AVG.filter(([k])=>G[k].length),need=L.filter(([k])=>k!=='tip'),ok=need.every(([k])=>ui.avs[k]),P=G.pq.length+G.ing.length>0;
+  const L=AVG.filter(([k])=>G[k].length),need=L.filter(([k])=>k!=='tip'),ok=!!ui.avMan||need.every(([k])=>ui.avs[k]),P=G.pq.length+G.ing.length>0;
   const sub={pq:'Detectadas en tus correos o en Telegram. No cuentan hasta que las reconozcas.',ing:'Los confirmaste en Telegram. Ya cuentan en tu saldo.'};
   const R=nRq();
   return `<div class="ov" ${ok?'data-a="avx"':''}></div><div class="sh avs"><h3>Avisos de hoy</h3>${R?`<button class="pill rqgo" data-a="rq">${I('bell')}Tienes ${R} por reconocer · Ver</button>`:''}${L.length?L.map(([k,t])=>`<div class="avg ${ui.avo[k]?'open':''}"><button class="avgh" data-a="avg" data-v="${k}"><span>${t}${k!=='tip'&&!ui.avs[k]?'<i class="nw"></i>':''}</span><span><b>${G[k].length}</b>${ui.avo[k]?I('up'):I('down')}</span></button>${ui.avo[k]?`<div class="avgb">${sub[k]?`<div class="mut" style="margin:0 0 8px">${sub[k]}</div>`:''}${G[k].join('')}</div>`:''}</div>`).join(''):'<p class="mut">Todo en orden. No hay avisos.</p>'}

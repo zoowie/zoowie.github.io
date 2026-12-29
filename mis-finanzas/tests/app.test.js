@@ -1177,3 +1177,21 @@ test('al cerrar la campana, la sincronización termina y solo se abre la cajita 
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
+
+test('campana abierta a mano: "Entendido" sale activo sin abrir cada categoría (solo al entrar se pide)', async () => {
+  const ay = new Date(Date.now() - 864e5), D = ay.getFullYear() + '-' + String(ay.getMonth() + 1).padStart(2, '0') + '-' + String(ay.getDate()).padStart(2, '0');
+  const sh = sheetConPend([]);
+  const est = JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [{ id: 1, t: 'G', c: 'Servicios', d: D, m: 30, s: 'P', x: 'Luz' }], ts: 1 });
+  sh.db.ts = 1; sh.db.state = est;
+  const { ctx, page, errors } = await open({ init: GS_INIT('av1', `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`), reply: sh.reply, keepAvisos: true });
+  await page.waitForSelector('.sh.avs');
+  assert.ok(await page.locator('.sh.avs .pri').isDisabled(), 'al entrar hay que abrir cada categoría');
+  await cerrarAvisos(page);
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy, null, { timeout: 10000 });
+  await page.click('.tbtn [data-a="av"]');
+  assert.ok(await page.locator('.sh.avs .pri').isEnabled(), 'abierta a mano: Entendido activo');
+  await page.click('.sh.avs .pri');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
