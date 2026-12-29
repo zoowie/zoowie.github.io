@@ -886,7 +886,6 @@ function sheetConPend(pend) {
   sh.reply = b => { const r = r0(b); if (b.action === 'load' && r.ok) r.pend = sh.pend; return r; };
   return sh;
 }
-// En la campana, lo detectado va en las categorías "Por reconocer" e "Ingresos registrados" (se abren con un toque).
 // Lo detectado va en su propia cajita "Por reconocer", aparte de los avisos de la campana.
 async function abrirGruposPq(page) {
   for (let i = 0; i < 5 && !(await page.locator('.sh.rqs').count()); i++) {
@@ -1156,6 +1155,25 @@ test('la campana cuenta solo los pagos ya vencidos y lo que falta reconocer', as
   assert.strictEqual(await page.textContent('.tbtn [data-a="av"] i'), '3', '2 pagos vencidos + 1 salida por reconocer');
   await page.click('.sh.rqs [data-a="pqok"]');
   assert.strictEqual(await page.textContent('.tbtn [data-a="av"] i'), '2');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('al cerrar la campana, la sincronización termina y solo se abre la cajita "Por reconocer" (los avisos no vuelven)', async () => {
+  const sh = sheetConPend(PEND.slice(0, 2));
+  const ay = new Date(Date.now() - 864e5), D = ay.getFullYear() + '-' + String(ay.getMonth() + 1).padStart(2, '0') + '-' + String(ay.getDate()).padStart(2, '0');
+  const est = JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [{ id: 1, t: 'G', c: 'Servicios', d: D, m: 30, s: 'P', x: 'Luz' }], ts: 1 });
+  sh.db.ts = 1; sh.db.state = est;
+  const { ctx, page, errors } = await open({ init: GS_INIT('rq1', `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`), reply: sh.reply, keepAvisos: true });
+  await page.waitForSelector('.sh.avs');
+  assert.strictEqual(await page.locator('.sh.avs .av.pq').count(), 0, 'la campana no lista lo detectado');
+  await cerrarAvisos(page);
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy, null, { timeout: 10000 });
+  await page.waitForSelector('.sh.rqs .av.pq');
+  assert.strictEqual(await page.locator('.sh.avs').count(), 0, 'los avisos no vuelven a aparecer');
+  assert.strictEqual(await page.locator('.sh.rqs .av.pq').count(), 2);
+  await page.click('.sh.rqs .pri[data-a="rqx"]');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });

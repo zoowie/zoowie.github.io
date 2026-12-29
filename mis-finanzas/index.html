@@ -475,7 +475,7 @@ function ingItem(v){return `<div class="av ok pq ing"><span>${I('plus')}</span><
 function ingHtml(){const L=ingList();if(!L.length)return '';return `<div class="pqh"><b>${L.length===1?'Registré 1 ingreso':'Registré '+L.length+' ingresos'}</b><span class="mut">Los confirmaste en Telegram. Revisa que estén bien.</span></div>${L.map(ingItem).join('')}`}
 // Guarda la lista que mandó la hoja; si trae algo nuevo, abre la campana.
 function pqSet(L){const antes=new Set(pq.map(p=>p.id));pq=L.filter(p=>p&&p.id);try{localStorage.setItem('cf_pq',JSON.stringify(pq))}catch(e){}
-  const ni=pqIngresar(),nuevo=ni>0||pqList().some(p=>!antes.has(p.id));if(nuevo){gs.pqNew=true;try{if(!ui.av&&!ui.sheet&&!ui.set&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce)ui.rq=true}catch(e){}}}
+  const ni=pqIngresar(),nuevo=ni>0||pqList().some(p=>!antes.has(p.id));if(nuevo){gs.pqNew=true;try{if(!gs.rqWait&&!ui.av&&!ui.sheet&&!ui.set&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce)ui.rq=true}catch(e){}}}
 function ackAdd(id){st.ack=(st.ack||[]).filter(x=>x!==id);st.ack.push(id);if(st.ack.length>400)st.ack=st.ack.slice(-400)}
 const pqHora=h=>{const m=/^(\d{1,2}):(\d{2})$/.exec(h||'');if(!m)return '';const n=+m[1];return (n%12||12)+':'+m[2]+' '+(n<12?'a. m.':'p. m.')};
 const pqFecha=p=>(p.d===todayS()?'hoy':fd(p.d))+(p.h?' '+pqHora(p.h):'');
@@ -621,6 +621,8 @@ async function gsRun(){
   }catch(e){gs.status='err';gs.err=(e&&e.code)||'error';if((gs.err==='lento'||gs.err==='net')&&(gs.retried||0)<2){const k=gs.retried=(gs.retried||0)+1;setTimeout(()=>{if(gs.status==='err'&&!gs.busy)gsRun()},k===1?3000:8000)}}
   if(gs.status==='ok')gs.retried=0;
   gs.busy=false;gsLoaderOff();
+  // Terminó la sincronización de la entrada: lo que falta reconocer aparece en su propia cajita.
+  if(gs.rqWait&&typeof ui!=='undefined'){gs.rqWait=false;if(pqList().length+ingList().length&&!ui.av&&!ui.sheet&&!ui.set&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce){ui.rq=true;gs.pqNew=true}}
   if((pulled||gs.rebuilt||gs.pqNew)&&typeof render==='function'){gs.rebuilt=false;gs.pqNew=false;render()}else gsPaint();
   if(gs.dirty){gs.dirty=false;gsKick()}
 }
@@ -730,7 +732,7 @@ function avisos(){
   return L;
 }
 const ui={tab:'home',mes:todayS().slice(0,7),filt:'all',sheet:false,arm:null,f:null,av:false,set:false,cf:null,mt:'G',ce:null,ge:null,me:null,de:null,allm:false,ins:false,pp:null,ask:false};
-pqIngresar();ui.av=avisos().length>0;ui.rq=!ui.av&&(pqList().length>0||ingList().length>0);
+pqIngresar();ui.av=avisos().length>0;if(!ui.av&&gs.on)gs.rqWait=true;ui.rq=!ui.av&&!gs.on&&(pqList().length>0||ingList().length>0);
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
 // Con una fecha elegida en el calendario, su botón se pinta de blanco (sin franja naranja).
@@ -987,7 +989,7 @@ function act(a,v){const v0=v;
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
   else if(a==='filt')ui.filt=v;
   else if(a==='av')ui.av=true;
-  else if(a==='avx'){ui.av=false;if(pqList().length||ingList().length)ui.rq=true;if(!gs.boot){gs.boot=true;gsLoadNow()}}
+  else if(a==='avx'){ui.av=false;if(!gs.boot&&gs.on){gs.boot=true;gs.rqWait=true;gsLoadNow()}else if(pqList().length||ingList().length)ui.rq=true}
   else if(a==='rq'){ui.av=false;ui.rq=true}
   else if(a==='rqx')ui.rq=false;
   else if(a==='open')openSheet(v);
@@ -1397,7 +1399,7 @@ render=function(){
 /* Al abrir: un solo mensaje (los avisos por categoría), con lo detectado ya incluido sin esperar la sincronización */
 ui.ask=false;
 if(window.QA&&QA.pendNow){pqSet(QA.pendNow());setInterval(()=>{const n=pqList().length;pqSet(QA.pendNow());if(pqList().length!==n)render()},60000)}
-ui.av=avisos().length>0;ui.rq=!ui.av&&(pqList().length>0||ingList().length>0);
+ui.av=avisos().length>0;if(!ui.av&&gs.on)gs.rqWait=true;ui.rq=!ui.av&&!gs.on&&(pqList().length>0||ingList().length>0);
 render();
 }
 </script>
