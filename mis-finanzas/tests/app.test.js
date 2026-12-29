@@ -887,13 +887,15 @@ function sheetConPend(pend) {
   return sh;
 }
 // En la campana, lo detectado va en las categorías "Por reconocer" e "Ingresos registrados" (se abren con un toque).
+// Lo detectado va en su propia cajita "Por reconocer", aparte de los avisos de la campana.
 async function abrirGruposPq(page) {
-  await page.waitForSelector('.sh.avs .avgh');
-  for (const k of ['pq', 'ing']) {
-    const g = page.locator('.sh.avs .avg:not(.open) > .avgh[data-v="' + k + '"]');
-    if (await g.count()) await g.click();
+  for (let i = 0; i < 5 && !(await page.locator('.sh.rqs').count()); i++) {
+    if (await page.locator('.sh.avs').count()) {
+      for (const g of await page.locator('.sh.avs .avg:not(.open) > .avgh').all()) await g.click();
+      await page.click('.sh.avs .pri');
+    } else await page.waitForTimeout(200);
   }
-  await page.waitForSelector('.sh .av.pq');
+  await page.waitForSelector('.sh.rqs .av.pq');
 }
 async function abrirConPend(key, pend = PEND, extra) {
   const sh = sheetConPend(pend);
@@ -906,12 +908,12 @@ async function abrirConPend(key, pend = PEND, extra) {
   return Object.assign(o, { sh });
 }
 
-test('por reconocer: la campana muestra el ingreso ya registrado y las salidas por reconocer; Inicio no', async () => {
+test('por reconocer: va en su propia cajita (no en la campana) con el ingreso registrado y las salidas; Inicio no', async () => {
   const { ctx, page, errors } = await abrirConPend('pq1');
-  const txt = await page.textContent('.sh');
+  const txt = await page.textContent('.sh.rqs');
+  assert.match(txt, /^Por reconocer/);
   assert.match(txt, /Registré un ingreso · Juan Prueba[\s\S]*S\/\s*50\.00 · Telegram · Yape · hoy 1:20 p\. m\.[\s\S]*Categoría: Otros ingresos · Ya cuenta en tu saldo[\s\S]*De acuerdo[\s\S]*Editar/);
-  assert.match(txt, /Por reconocer\s*2[\s\S]*No cuentan hasta que las reconozcas/);
-  assert.match(txt, /Ingresos registrados\s*1[\s\S]*Ya cuentan en tu saldo/);
+  assert.match(txt, /Tienes 2 salidas por reconocer[\s\S]*No cuentan en tu saldo hasta que toques Reconocer/);
   const items = await page.locator('.sh .av.pq:not(.ing)').allTextContents();
   assert.match(items[0], /Salida · Débito BCP · Okt Betano PE[\s\S]*S\/\s*10\.00 · hoy 2:27 p\. m\.[\s\S]*Categoría sugerida: Ocio[\s\S]*Reconocer[\s\S]*Editar[\s\S]*Descartar/);
   // Los tres botones de una salida van en una sola fila, también en pantallas de 320 px.
@@ -924,8 +926,15 @@ test('por reconocer: la campana muestra el ingreso ya registrado y las salidas p
     assert.ok(sobra <= 0, 'sin desbordar a ' + w + ' px');
   }
   assert.match(items[1], /Pase entre tus cuentas · Ana L Prueba T[\s\S]*no se cuenta como gasto[\s\S]*Ok[\s\S]*Sí es un gasto/);
-  assert.match(await page.textContent('.tbtn [data-a="av"] i'), /^[3-9]$/);
-  await cerrarAvisos(page);
+  assert.strictEqual(await page.textContent('.tbtn [data-a="av"] i'), '3', 'la campana cuenta lo que falta reconocer (sin pagos vencidos)');
+  await page.click('.sh.rqs .pri[data-a="rqx"]');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  // La campana ya no lista lo detectado: solo ofrece abrir la cajita.
+  await page.click('.tbtn [data-a="av"]');
+  assert.strictEqual(await page.locator('.sh.avs .av.pq').count(), 0);
+  await page.click('.sh.avs .rqgo');
+  assert.strictEqual(await page.locator('.sh.rqs .av.pq').count(), 3);
+  await page.click('.sh.rqs .pri[data-a="rqx"]');
   assert.match(await page.textContent('.hero .big'), /S\/\s*150\.00/, 'el ingreso ya cuenta (100 + 50); las salidas no');
   assert.strictEqual(await page.locator('.card.pqc, #app .pqh').count(), 0, 'Inicio no muestra la lista');
   const m = await page.evaluate(() => st.mov.find(v => v.src === 't-3'));
@@ -959,7 +968,8 @@ test('por reconocer: Reconocer registra el gasto real, lo marca y no vuelve a ap
   await page.click('.sh [data-a="ingok"][data-v="t-3"]');
   await page.click('.sh [data-a="pqno"][data-v="c-2"]'); // pase propio: "Ok" sin confirmar
   assert.strictEqual(await page.locator('.sh .av.pq').count(), 0);
-  await cerrarAvisos(page);
+  assert.strictEqual(await page.locator('.sh.rqs').count(), 0, 'la cajita se cierra sola cuando no queda nada');
+  assert.strictEqual(await page.locator('.tbtn [data-a="av"] i').count(), 0, 'la campana queda en 0');
   assert.match(await page.textContent('.hero .big'), /S\/\s*140\.00/, '100 − 10 + 50 (el ingreso entró solo)');
   await page.waitForFunction(() => gs.status === 'ok' && !gs.busy && !gs.dirty, null, { timeout: 15000 });
   const guardado = JSON.parse(sh.db.state);
@@ -1130,4 +1140,22 @@ test('coincidencia: "No, es otro ingreso" lo registra como ingreso nuevo; si ya 
   assert.strictEqual(await b.page.evaluate(() => st.mov.filter(x => x.src === 't-4').length), 1, 'con nm entra directo');
   assert.deepStrictEqual(errors.concat(b.errors), []);
   await b.ctx.close();
+});
+
+test('la campana cuenta solo los pagos ya vencidos y lo que falta reconocer', async () => {
+  const d = k => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const mov = [
+    { id: 1, t: 'G', c: 'Deudas', d: d(-3), m: 50, s: 'P', x: 'Cuota vencida' },
+    { id: 2, t: 'G', c: 'Servicios', d: d(-1), m: 30, s: 'P', x: 'Luz vencida' },
+    { id: 3, t: 'G', c: 'Deudas', d: d(0), m: 40, s: 'P', x: 'Vence hoy' },
+    { id: 4, t: 'G', c: 'Deudas', d: d(5), m: 40, s: 'P', x: 'Futura' },
+    { id: 5, t: 'G', c: 'Deudas', d: d(-2), m: 40, s: 'R', x: 'Ya pagada' },
+    { id: 7, t: 'G', c: 'Alimentación', d: d(-2), m: 25, s: 'P', x: 'Mercado planeado' },
+    { id: 6, t: 'I', c: 'Otros ingresos', d: d(-2), m: 90, s: 'P', x: 'Cobro atrasado' }];
+  const { ctx, page, errors } = await abrirConPlan('bell1', [PEND[0]], mov);
+  assert.strictEqual(await page.textContent('.tbtn [data-a="av"] i'), '3', '2 pagos vencidos + 1 salida por reconocer');
+  await page.click('.sh.rqs [data-a="pqok"]');
+  assert.strictEqual(await page.textContent('.tbtn [data-a="av"] i'), '2');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
 });

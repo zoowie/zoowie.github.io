@@ -259,6 +259,7 @@ h2{font-size:17px;font-weight:600;color:var(--tx);margin:28px 0 12px}
 /* Por reconocer (detectados) */
 .av.pq{color:var(--tx2)}.av.pq b{color:var(--tx)}.av.pq .pqcat{display:inline;font-weight:600}
 .pqb{display:flex;gap:6px;flex-wrap:nowrap;margin-top:10px}.pqb .pill{margin-top:0!important;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;padding:6px 10px;flex:0 1 auto;min-width:0}.pqb .pill .ic{width:14px;height:14px}
+.sh .pill.rqgo{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin:0 0 10px!important;background:var(--ac);border-color:var(--ac);color:#fff}.rqgo .ic{width:16px;height:16px}
 .pqb .pqok,.pqm .pqok{background:var(--ac);border-color:var(--ac);color:#fff}
 .pqm{margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(47,84,235,.07)}.pqmr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.pqmr>span{display:flex;flex-direction:column;min-width:0}.pqmr .pill{margin-top:0!important;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;padding:6px 10px}.pqmr .pill .ic{width:14px;height:14px}
 .pqh{margin:0 0 10px}.pqh b{display:block;font-size:14px}.pqh .mut{display:block;margin-top:2px}
@@ -474,7 +475,7 @@ function ingItem(v){return `<div class="av ok pq ing"><span>${I('plus')}</span><
 function ingHtml(){const L=ingList();if(!L.length)return '';return `<div class="pqh"><b>${L.length===1?'Registré 1 ingreso':'Registré '+L.length+' ingresos'}</b><span class="mut">Los confirmaste en Telegram. Revisa que estén bien.</span></div>${L.map(ingItem).join('')}`}
 // Guarda la lista que mandó la hoja; si trae algo nuevo, abre la campana.
 function pqSet(L){const antes=new Set(pq.map(p=>p.id));pq=L.filter(p=>p&&p.id);try{localStorage.setItem('cf_pq',JSON.stringify(pq))}catch(e){}
-  const ni=pqIngresar(),nuevo=ni>0||pqList().some(p=>!antes.has(p.id));if(nuevo){gs.pqNew=true;try{if(!ui.sheet&&!ui.set&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce)ui.av=true}catch(e){}}}
+  const ni=pqIngresar(),nuevo=ni>0||pqList().some(p=>!antes.has(p.id));if(nuevo){gs.pqNew=true;try{if(!ui.av&&!ui.sheet&&!ui.set&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce)ui.rq=true}catch(e){}}}
 function ackAdd(id){st.ack=(st.ack||[]).filter(x=>x!==id);st.ack.push(id);if(st.ack.length>400)st.ack=st.ack.slice(-400)}
 const pqHora=h=>{const m=/^(\d{1,2}):(\d{2})$/.exec(h||'');if(!m)return '';const n=+m[1];return (n%12||12)+':'+m[2]+' '+(n<12?'a. m.':'p. m.')};
 const pqFecha=p=>(p.d===todayS()?'hoy':fd(p.d))+(p.h?' '+pqHora(p.h):'');
@@ -716,7 +717,7 @@ function avisos(){
   const td=todayS(),cm=td.slice(0,7),M=mes(cm),MR=mes(cm,true),L=[];
   if(!st.cfg.ok)L.push({k:'info',t:'Configura tu saldo inicial',d:'Indica cuánto dinero tienes hoy para que tu saldo sea correcto.',b:'Abrir ajustes',a:'set'});
   const pend=st.mov.filter(v=>v.t==='G'&&CUOTAS.includes(v.c)&&v.s==='P').sort((a,b)=>a.d<b.d?-1:1);
-  const due=pend.filter(v=>dd(v.d)<=7).slice(0,4);
+  const ven=pend.filter(v=>dd(v.d)<0),due=ven.concat(pend.filter(v=>dd(v.d)>=0&&dd(v.d)<=7).slice(0,Math.max(0,4-ven.length)));
   due.forEach(v=>{const n=dd(v.d);L.push({k:n<0?'bad':'warn',t:(n<0?'Cuota vencida: ':'Cuota próxima: ')+v.x,d:money(v.m)+' · '+(n<0?'venció hace '+(-n)+' días':n===0?'vence hoy':'vence en '+n+' días'),b:'Marcar como pagada',a:'tog',v:v.id})});
   if(!due.length&&pend.length)L.push({k:'info',t:'Próxima cuota: '+pend[0].x,d:money(pend[0].m)+' · en '+dd(pend[0].d)+' días'});
   Object.keys(LIM).forEach(c=>{if(c==='Ahorro'||!CATS.G.includes(c))return;const x=MR.c(c),r=x/LIM[c];if(r>1)L.push({k:'bad',t:'Superaste el límite de '+c,d:money(x)+' de '+money(LIM[c])+' este mes'});else if(r>=.8)L.push({k:'warn',t:(r>=1?c+' llegó a su límite':c+' está al '+pc(r)+' de su límite'),d:money(x)+' de '+money(LIM[c])})});
@@ -729,7 +730,7 @@ function avisos(){
   return L;
 }
 const ui={tab:'home',mes:todayS().slice(0,7),filt:'all',sheet:false,arm:null,f:null,av:false,set:false,cf:null,mt:'G',ce:null,ge:null,me:null,de:null,allm:false,ins:false,pp:null,ask:false};
-pqIngresar();ui.av=avisos().length>0||pqList().length>0||ingList().length>0;
+pqIngresar();ui.av=avisos().length>0;ui.rq=!ui.av&&(pqList().length>0||ingList().length>0);
 const ICO={bad:I('stop'),warn:I('alert'),info:I('bulb'),ok:I('ok')};
 
 // Con una fecha elegida en el calendario, su botón se pinta de blanco (sin franja naranja).
@@ -986,7 +987,9 @@ function act(a,v){const v0=v;
   else if(a==='mes')ui.mes=addM(ui.mes,+v);
   else if(a==='filt')ui.filt=v;
   else if(a==='av')ui.av=true;
-  else if(a==='avx'){ui.av=false;if(!gs.boot){gs.boot=true;gsLoadNow()}}
+  else if(a==='avx'){ui.av=false;if(pqList().length||ingList().length)ui.rq=true;if(!gs.boot){gs.boot=true;gsLoadNow()}}
+  else if(a==='rq'){ui.av=false;ui.rq=true}
+  else if(a==='rqx')ui.rq=false;
   else if(a==='open')openSheet(v);
   else if(a==='pqok'){const p=pq.find(x=>x.id===v);if(p&&!pqDone(p.id)){let id=Date.now();while(st.mov.some(x=>x.id===id))id++;const x=(p.x||p.o)+(p.mo==='USD'?' (US$ '+(+p.m).toFixed(2)+')':'');
     st.mov.push({id,ac:window.acFrom?acFrom(p.o):undefined,n:p.x||p.o,t:p.t,c:pqCat(p),d:p.d||todayS(),m:pqMonto(p),s:'R',x,src:p.id,pa:Date.now()});ackAdd(p.id);ui.mes=(p.d||todayS()).slice(0,7);save();pqToast('Reconocido: '+x+' · '+money(pqMonto(p)))}}
@@ -1135,7 +1138,10 @@ const acChips=(lb,a,val)=>`<span class="lb">${lb}</span><div class="chips acc-ch
 const strip=(s,h)=>s.startsWith(h)?s.slice(h.length):s;
 
 /* ---------- Encabezado ---------- */
-head=function(){const n=avisos().length+pqList().length+ingList().length,d=new Date();
+// La campana cuenta solo los pagos ya vencidos y lo que falta reconocer.
+const vencidos=()=>{const td=todayS();return st.mov.filter(v=>v.t==='G'&&CUOTAS.includes(v.c)&&v.s==='P'&&!v.ab&&v.d<td)};
+const nRq=()=>pqList().length+ingList().length;
+head=function(){const n=vencidos().length+nRq(),d=new Date();
   return `<div class="top"><div><small class="hi">${cap(DIAS[d.getDay()])} ${d.getDate()} de ${MES[d.getMonth()]}</small><h1>Mis Finanzas</h1><small id="gssm" class="gssm">${gsSm()}</small></div>
   <div class="tbtn"><button class="bell" data-a="av" aria-label="Notificaciones">${I('bell')}${n?`<i>${n}</i>`:''}</button><button class="bell${ui.vd?' on':''}" data-a="cal" aria-label="${ui.vd?'Viendo el saldo al '+fd(ui.vd)+'. Cambiar fecha':'Ver saldo a una fecha'}">${I('cal')}</button><button class="bell${ui.tab==='mant'?' on':''}" data-a="tab" data-v="mant" aria-label="Ajustes">${I('gear')}</button></div></div>`+gsBar()};
 
@@ -1297,18 +1303,25 @@ function scSheet(){const c=ui.sc;return `<div class="ov" data-a="scx"></div><div
 const AVG=[['pq','Por reconocer'],['ing','Ingresos registrados'],['pag','Pagos y cuotas'],['top','Topes'],['aho','Ahorro y metas'],['sal','Saldo y deudas'],['tip','Consejos']];
 function avKey(a){const t=a.t;return /cuota/i.test(t)?'pag':/límite|tope/i.test(t)?'top':/ahorro|meta|págate/i.test(t)?'aho':/saldo|deudas usan/i.test(t)?'sal':'tip'}
 function avSheet(){if(!ui.avOn){ui.avOn=true;ui.avs={};ui.avo={}}
-  const G={pq:pqList().map(pqItem),ing:ingList().map(ingItem),pag:[],top:[],aho:[],sal:[],tip:[]};
+  const G={pq:[],ing:[],pag:[],top:[],aho:[],sal:[],tip:[]};
   avisos().forEach(a=>G[avKey(a)].push(`<div class="av ${a.k}"><span>${ICO[a.k]}</span><div><b>${esc(a.t)}</b><span class="mut">${esc(a.d)}</span>${a.b?`<br><button class="pill" data-a="${a.a}" data-v="${a.v}">${a.b}</button>`:''}</div></div>`));
   const L=AVG.filter(([k])=>G[k].length),need=L.filter(([k])=>k!=='tip'),ok=need.every(([k])=>ui.avs[k]),P=G.pq.length+G.ing.length>0;
   const sub={pq:'Detectadas en tus correos o en Telegram. No cuentan hasta que las reconozcas.',ing:'Los confirmaste en Telegram. Ya cuentan en tu saldo.'};
-  return `<div class="ov" ${ok?'data-a="avx"':''}></div><div class="sh avs"><h3>Avisos de hoy</h3>${L.length?L.map(([k,t])=>`<div class="avg ${ui.avo[k]?'open':''}"><button class="avgh" data-a="avg" data-v="${k}"><span>${t}${k!=='tip'&&!ui.avs[k]?'<i class="nw"></i>':''}</span><span><b>${G[k].length}</b>${ui.avo[k]?I('up'):I('down')}</span></button>${ui.avo[k]?`<div class="avgb">${sub[k]?`<div class="mut" style="margin:0 0 8px">${sub[k]}</div>`:''}${G[k].join('')}</div>`:''}</div>`).join(''):'<p class="mut">Todo en orden. No hay avisos.</p>'}
+  const R=nRq();
+  return `<div class="ov" ${ok?'data-a="avx"':''}></div><div class="sh avs"><h3>Avisos de hoy</h3>${R?`<button class="pill rqgo" data-a="rq">${I('bell')}Tienes ${R} por reconocer · Ver</button>`:''}${L.length?L.map(([k,t])=>`<div class="avg ${ui.avo[k]?'open':''}"><button class="avgh" data-a="avg" data-v="${k}"><span>${t}${k!=='tip'&&!ui.avs[k]?'<i class="nw"></i>':''}</span><span><b>${G[k].length}</b>${ui.avo[k]?I('up'):I('down')}</span></button>${ui.avo[k]?`<div class="avgb">${sub[k]?`<div class="mut" style="margin:0 0 8px">${sub[k]}</div>`:''}${G[k].join('')}</div>`:''}</div>`).join(''):'<p class="mut">Todo en orden. No hay avisos.</p>'}
   <button class="pri" ${ok?'data-a="avx"':'disabled'}>${P?'Revisar después':'Entendido'}</button>${ok?'':'<div class="mut" style="text-align:center;margin-top:6px;font-size:12px">Abre cada categoría para continuar (Consejos es opcional).</div>'}</div>`}
+
+/* ---------- Cajita "Por reconocer" (aparte de los avisos) ---------- */
+function rqSheet(){const a=ingList().length,b=pqList().length;
+  return `<div class="ov" data-a="rqx"></div><div class="sh rqs"><h3>Por reconocer</h3><p class="mut" style="margin:-4px 0 10px">${a&&b?'Ingresos que registré y salidas que detecté. ':b?'Salidas que detecté en tus correos o Telegram. ':'Ingresos que registré desde Telegram. '}Revísalos uno por uno.</p>${ingHtml()}${a&&b?'<div class="pqsep"></div>':''}${pqHtml()}<button class="pri" data-a="rqx">Revisar después</button></div>`}
 
 /* ---------- Ventanas ---------- */
 const sheet0=sheet;
 sheet=function(){
   if(!ui.av)ui.avOn=false;
   if(ui.av)return avSheet();
+  if(ui.rq&&!nRq())ui.rq=false;
+  if(ui.rq&&!ui.sheet&&!ui.me)return rqSheet();
   if(ui.tp&&!ui.av)return topeSheet();
   if(ui.sc&&!ui.av)return scSheet();
   if(ui.sheet&&!ui.av&&ui.f&&ui.f.t==='T'&&!ui.cal&&!ui.pp&&!ui.me&&!ui.de&&!ui.ge&&!ui.ce&&!ui.set)return trSheet();
@@ -1384,7 +1397,7 @@ render=function(){
 /* Al abrir: un solo mensaje (los avisos por categoría), con lo detectado ya incluido sin esperar la sincronización */
 ui.ask=false;
 if(window.QA&&QA.pendNow){pqSet(QA.pendNow());setInterval(()=>{const n=pqList().length;pqSet(QA.pendNow());if(pqList().length!==n)render()},60000)}
-ui.av=avisos().length>0||pqList().length>0||ingList().length>0;
+ui.av=avisos().length>0;ui.rq=!ui.av&&(pqList().length>0||ingList().length>0);
 render();
 }
 </script>
