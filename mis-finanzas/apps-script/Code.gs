@@ -936,19 +936,24 @@ function revisarCorreos() {
   const lock = LockService.getScriptLock();
   try { lock.waitLock(10000); } catch (err) { return []; }
   try {
-    const desde = Number(prop('LECTOR_DESDE', '0')) || 0, ya = {}, lista = [];
-    pendFilas().forEach(p => { ya[p.id] = 1; });
+    const desde = Number(prop('LECTOR_DESDE', '0')) || 0, ya = {}, lista = [], recYa = {};
+    // Recibos: solo vale el primer correo de cada línea/servicio en el mes; los siguientes (recordatorios, reenvíos) se ignoran.
+    const recKey = p => String(p.o || '') + '|' + String(p.x || '') + '|' + String(p.d || '').slice(0, 7);
+    pendFilas().forEach(p => { ya[p.id] = 1; if (/^r-/.test(p.id)) recYa[recKey(p)] = 1; });
     const q = 'from:(' + CORREO_REMITENTES.join(' OR ') + ') newer_than:3d';
     const recibos = [];
     GmailApp.search('from:(' + RECIBO_REMITENTES.join(' OR ') + ') subject:recibo newer_than:7d', 0, 20).forEach(th => th.getMessages().forEach(m => {
       if (ya['r-' + m.getId()] || m.getDate().getTime() < desde) return;
-      try { const r = leerRecibo(m.getFrom(), m.getSubject(), m.getPlainBody() || m.getBody(), m.getId(), m.getDate()); if (r) recibos.push(r); } catch (err) {}
+      try { const r = leerRecibo(m.getFrom(), m.getSubject(), m.getPlainBody() || m.getBody(), m.getId(), m.getDate()); if (r) { r._t = m.getDate().getTime(); recibos.push(r); } } catch (err) {}
     }));
+    recibos.sort((a, b) => a._t - b._t);
+    for (let i = recibos.length - 1; i >= 0; i--) delete recibos[i]._t;
+    const recUnicos = recibos.filter(r => { const k = recKey(r); if (recYa[k]) return false; recYa[k] = 1; return true; });
     GmailApp.search(q, 0, 50).forEach(th => th.getMessages().forEach(m => {
       if (ya['c-' + m.getId()] || m.getDate().getTime() < desde) return;
       try { const r = leerCorreoBanco(m.getFrom(), m.getSubject(), m.getPlainBody() || m.getBody(), m.getId()); if (r) lista.push(r); } catch (err) {}
     }));
-    const nuevosRec = pendAgregar(recibos);
+    const nuevosRec = pendAgregar(recUnicos);
     if (nuevosRec.length && tgToken() && tgChat()) nuevosRec.forEach(p => {
       tgEnviar('🧾 Llegó tu recibo de ' + p.o.replace('Recibo ', '') + ' (' + p.x + '): ' + soles(p.m) + ', vence el ' + fechaCorta(p.d) + '.\n\nLo registré como pago planificado en Servicios. Lo verás en tu app la próxima vez que la abras.');
     });
@@ -989,7 +994,9 @@ function diaMs(d) { try { return aFecha(String(d)).getTime(); } catch (err) { re
 function coincidencias(st, p) {
   if (!st || !Array.isArray(st.mov) || !p || p.p) return [];
   const usd = p.mo === 'USD', m = Number(p.m), t0 = diaMs(p.d || tgHoy()), dd = v => Math.abs(diaMs(v.d) - t0);
-  return st.mov.filter(v => v && v.s === 'P' && v.t === p.t && !v.ab && Math.abs((usd ? (v.u !== undefined ? Number(v.u) : NaN) : Number(v.m)) - m) < 0.005)
+  // Solo lo de este mes y lo que quedó sin pagar de antes (nada de meses futuros). El sueldo no se empareja: lo registras tú.
+  const fin = String(p.d || tgHoy()).slice(0, 7) + '-31';
+  return st.mov.filter(v => v && v.s === 'P' && v.t === p.t && !v.ab && String(v.d) <= fin && !(p.t === 'I' && v.c === 'Sueldo') && Math.abs((usd ? (v.u !== undefined ? Number(v.u) : NaN) : Number(v.m)) - m) < 0.005)
     .sort((a, b) => dd(a) - dd(b)).slice(0, 3);
 }
 function planDesc(v) { return String(v.x || v.c || 'Planificado'); }

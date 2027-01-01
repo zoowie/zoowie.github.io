@@ -246,6 +246,8 @@ test('"Borrar todos mis datos" deja la app vacía otra vez', async () => {
   const { ctx, page } = await open();
   await addMovement(page, { monto: '99', desc: 'Algo' });
   await page.click('.tabs button[data-v="mov"]');
+  assert.strictEqual(await page.locator('#app [data-a="reset"]').count(), 0, 'ya no está en Movimientos');
+  await page.click('.tabs button[data-v="mant"]');
   await page.click('[data-a="reset"]');
   await page.click('[data-a="reset"]');
   await page.click('.tabs button[data-v="home"]');
@@ -308,7 +310,7 @@ for (const device of ['iPhone 8', 'iPhone 13']) {
     const close = () => page.click('.ov', { position: { x: 5, y: 5 } });
     await page.click('.tabs .plus'); await fits('nuevo gasto');
     await page.fill('#fm', '100'); await page.click('.sh .seg button[data-a="rep"][data-v="M"]'); await fits('gasto mensual con resumen');
-    await page.click('.sh .chip[data-v="Deudas"]'); await fits('deuda en cuotas');
+    await page.click('.sh .chip[data-v="Deudas"]'); await page.fill('#fct', '12'); await fits('deuda en cuotas');
     await page.fill('#fx', 'Celular'); await page.click('.sh .pri[data-a="save"]');
     await page.click('.tabs button[data-v="mov"]');
     await (await movBtn(page, 'Celular', 'medit')).click(); await fits('editar movimiento'); await close();
@@ -413,6 +415,7 @@ test('se sincroniza al instante al registrar y al pagar una cuota', async () => 
   await page.click('.tabs .plus');
   await page.fill('#fm', '80');
   await page.click('.sh .chip[data-v="Deudas"]');
+  await page.fill('#fct', '12');
   await page.fill('#fx', 'Celular');
   await page.click('.sh .pri[data-a="save"]');
   await new Promise(r => setTimeout(r, 900));
@@ -529,18 +532,33 @@ test('si la carga es rápida no aparece el indicador', async () => {
 async function setSaldo(page, v) { await page.click('[data-a="set"]'); await page.fill('[data-ac0="Bancos"]', v); await page.click('[data-a="savecfg"]'); }
 const hoyMas = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-test('libre para gastar usa solo el saldo real: un pago planificado no lo reduce', async () => {
+test('hoy puedes gastar: saldo real menos las deudas pendientes del mes, entre los días que quedan', async () => {
   const { ctx, page } = await open();
   await setSaldo(page, '1000');
   await page.click('.tabs .plus'); await page.fill('#fm', '750'); await page.click('.sh .chip[data-v="Deudas"]'); await page.fill('#fx', 'Ivan');
-  await page.click('.sh .seg button[data-a="dm"][data-v="U"]'); await page.fill('#fd', hoyMas(1)); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
+  await page.click('.sh .seg button[data-a="dm"][data-v="U"]'); await page.fill('#fd', hoy() + '-01'); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
   await page.click('.tabs button[data-v="home"]');
   const L = await page.evaluate(() => libre());
-  assert.strictEqual(L.free, 1000);
-  assert.ok(Math.abs(L.porDia - 1000 / L.left) < 0.01);
+  assert.strictEqual(L.deu, 750);
+  assert.strictEqual(L.free, 250);
+  assert.ok(Math.abs(L.porDia - 250 / L.left) < 0.01);
   const txt = await page.textContent('#app');
-  assert.match(txt, /Hoy puedes gastar.*S\/ 1,000\.00 libres/s);
-  assert.match(txt, /Tienes S\/ 750\.00 en pagos planificados este mes|^(?![\s\S]*comprometido)/);
+  assert.match(txt, /Hoy puedes gastar.*S\/ 1,000\.00 − S\/ 750\.00 de pagos pendientes = S\/ 250\.00 libres/s);
+  await ctx.close();
+});
+
+test('cuotas: el total de cuotas empieza vacío, es obligatorio y siempre parte de la cuota 1', async () => {
+  const { ctx, page } = await open();
+  await page.click('.tabs .plus'); await page.fill('#fm', '50'); await page.click('.sh .chip[data-v="Deudas"]'); await page.fill('#fx', 'Tablet');
+  assert.strictEqual(await page.inputValue('#fct'), '');
+  assert.strictEqual(await page.locator('#fc0').count(), 0, 'sin "Desde n°"');
+  await page.click('.sh .pri[data-a="save"]');
+  assert.match(await page.textContent('.sh #err'), /cuántas cuotas/);
+  await page.fill('#fct', '3');
+  assert.match(await page.textContent('.sh .sum'), /Se crearán 3 movimientos/);
+  await page.click('.sh .pri[data-a="save"]');
+  const x = await page.evaluate(() => st.mov.filter(v => /Tablet/.test(v.x)).map(v => v.x));
+  assert.deepStrictEqual(x, ['Tablet · cuota 1/3', 'Tablet · cuota 2/3', 'Tablet · cuota 3/3']);
   await ctx.close();
 });
 
@@ -581,7 +599,7 @@ test('"Borrar todos mis datos" sí vacía la hoja a propósito', async () => {
   await connect(page);
   await addMovement(page, { monto: '5', desc: 'x' });
   await new Promise(r => setTimeout(r, 900));
-  await page.click('.tabs button[data-v="mov"]');
+  await page.click('.tabs button[data-v="mant"]');
   await page.click('[data-a="reset"]'); await page.click('[data-a="reset"]');
   await new Promise(r => setTimeout(r, 900));
   const last = posts.filter(p => p.action === 'sync').pop();
@@ -941,7 +959,7 @@ test('por reconocer: va en su propia cajita (no en la campana) con el ingreso re
   const txt = await page.textContent('.sh.rqs');
   assert.match(txt, /^Por reconocer/);
   assert.match(txt, /Registré un ingreso · Juan Prueba[\s\S]*S\/\s*50\.00 · Telegram · Yape · hoy 1:20 p\. m\.[\s\S]*Categoría: Otros ingresos · Ya cuenta en tu saldo[\s\S]*De acuerdo[\s\S]*Editar/);
-  assert.match(txt, /Tienes 2 salidas por reconocer[\s\S]*No cuentan en tu saldo hasta que toques Reconocer/);
+  assert.match(txt, /Tienes 2 salidas por reconocer/); assert.doesNotMatch(txt, /Las detecté en tus correos/);
   const items = await page.locator('.sh .av.pq:not(.ing)').allTextContents();
   assert.match(items[0], /Salida · Débito BCP · Okt Betano PE[\s\S]*S\/\s*10\.00 · hoy 2:27 p\. m\.[\s\S]*Categoría sugerida: Ocio[\s\S]*Reconocer[\s\S]*Editar[\s\S]*Descartar/);
   // Los tres botones de una salida van en una sola fila, también en pantallas de 320 px.
@@ -1107,16 +1125,18 @@ async function abrirConPlan(key, pend, mov) {
   await abrirGruposPq(o.page);
   return Object.assign(o, { sh });
 }
+// Fechas dentro del mes actual: la coincidencia solo ofrece este mes y lo vencido.
+const YM = HOYS.slice(0, 7), DMY = d => d.slice(8) + '\/' + d.slice(5, 7) + '\/' + d.slice(0, 4);
 const PLANES = [
-  { id: 801, t: 'G', c: 'Servicios', d: '2027-01-15', m: 10, s: 'P', x: 'Cuota Celular', n: 'Cuota Celular' },
+  { id: 801, t: 'G', c: 'Servicios', d: YM + '-15', m: 10, s: 'P', x: 'Cuota Celular', n: 'Cuota Celular' },
   { id: 802, t: 'G', c: 'Deudas', d: '2026-11-15', m: 12, s: 'P', x: 'Otra cuota', n: 'Otra cuota' },
-  { id: 803, t: 'I', c: 'Freelance', d: '2027-02-01', m: 50, s: 'P', x: 'Pago web Juan', n: 'Pago web Juan' }
+  { id: 803, t: 'I', c: 'Freelance', d: YM + '-28', m: 50, s: 'P', x: 'Pago web Juan', n: 'Pago web Juan' }
 ];
 
 test('coincidencia: la campana pregunta si la salida es el pago planificado y "Sí" lo marca pagado', async () => {
   const { ctx, page, errors, sh } = await abrirConPlan('mt1', [PEND[0]], PLANES.map(x => Object.assign({}, x)));
   const it = await page.textContent('.sh .av.pq');
-  assert.match(it, /Salida · Débito BCP · Okt Betano PE[\s\S]*El monto que salió es igual a un gasto que tenías planificado\. ¿Es el mismo\?[\s\S]*Cuota Celular[\s\S]*Vence el 15\/01\/2027[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar/);
+  assert.match(it, new RegExp(String.raw`Salida · Débito BCP · Okt Betano PE[\s\S]*El monto que salió es igual a un gasto que tenías planificado\. ¿Es el mismo\?[\s\S]*Cuota Celular[\s\S]*Vence el @F[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar`.replace('@F', DMY(YM + '-15'))));
   assert.doesNotMatch(it, /Otra cuota/, 'solo con el monto exacto');
   for (const w of [320, 390]) {
     await page.setViewportSize({ width: w, height: 800 });
@@ -1152,7 +1172,7 @@ test('coincidencia: un ingreso con el monto de un cobro planificado espera confi
   const { ctx, page, errors } = await abrirConPlan('mt3', [PEND[2]], PLANES.map(x => Object.assign({}, x)));
   assert.strictEqual(await page.evaluate(() => st.mov.filter(x => x.src === 't-3').length), 0, 'no se registró solo');
   const it = await page.textContent('.sh .av.pq');
-  assert.match(it, /Ingreso · Telegram · Yape · Juan Prueba[\s\S]*Encontré este ingreso que coincide con un cobro que tenías planificado\. ¿Es el mismo\?[\s\S]*Pago web Juan[\s\S]*Para el 01\/02\/2027[\s\S]*Sí, es ese cobro[\s\S]*No, es otro ingreso/);
+  assert.match(it, new RegExp(String.raw`Ingreso · Telegram · Yape · Juan Prueba[\s\S]*Encontré este ingreso que coincide con un cobro que tenías planificado\. ¿Es el mismo\?[\s\S]*Pago web Juan[\s\S]*Para el @F[\s\S]*Sí, es ese cobro[\s\S]*No, es otro ingreso`.replace('@F', DMY(YM + '-28'))));
   await page.click('.sh [data-a="pqmt"][data-v="t-3|803"]');
   const v = await page.evaluate(() => st.mov.find(x => x.id === 803));
   assert.deepStrictEqual([v.s, v.d, v.src], ['R', HOYS, 't-3']);
@@ -1256,6 +1276,24 @@ test('ninguna cuenta queda en negativo: un gasto mayor al saldo no se guarda y a
   assert.match(await page.textContent('body'), /No alcanza: Bancos quedaría en -S\/\s*30\.00/);
   assert.strictEqual(await page.evaluate(() => st.mov.filter(v => v.x === 'Muy caro').length), 0);
   assert.strictEqual(await page.evaluate(() => saldoCta('Bancos')), 50);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('deudas sin persona: una sola ventana "¿A quién le pagas estas deudas?"; vacío = suelta', async () => {
+  const est = JSON.stringify({ cfg: { s0: 500, ok: true }, mov: [
+    { id: 1, g: 1, n: 'Tarjeta', t: 'G', c: 'Deudas', x: 'Tarjeta · cuota 1/2', d: '2099-01-10', m: 100, s: 'P' },
+    { id: 2, g: 1, n: 'Tarjeta', t: 'G', c: 'Deudas', x: 'Tarjeta · cuota 2/2', d: '2099-02-10', m: 100, s: 'P' },
+    { id: 3, n: 'Préstamo', t: 'G', c: 'Deudas', x: 'Préstamo', d: '2099-01-20', m: 300, s: 'P' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`, keepAvisos: true });
+  for (let i = 0; i < 5 && !(await page.locator('.sh.peqs').count()); i++) { if (await page.locator('.sh.avs').count()) await cerrarAvisos(page); else await page.waitForTimeout(200); }
+  assert.match(await page.textContent('.sh.peqs h3'), /¿A quién le pagas estas deudas\?/);
+  assert.strictEqual(await page.locator('.sh.peqs input[data-k]').count(), 2, 'las dos deudas en la misma ventana');
+  await page.locator('.sh.peqs input[data-k]').first().fill('BCP');
+  await page.click('.sh.peqs [data-a="peqok"]');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  const r = await page.evaluate(() => st.mov.map(v => [v.id, v.pe || '', v.pe0 || 0]));
+  assert.deepStrictEqual(r, [[1, 'BCP', 0], [2, 'BCP', 0], [3, '', 1]]);
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
