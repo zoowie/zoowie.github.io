@@ -79,7 +79,22 @@ async function tick(page, ms) {
   await page.clock.runFor(ms);
   await new Promise(r => setTimeout(r, 400));
 }
+// Regla: ninguna cuenta puede quedar en negativo. Si un gasto de prueba no alcanza, antes se sube el saldo inicial de Bancos.
+// Movimientos (nuevo diseño): los días van cerrados y los botones salen al tocar el movimiento.
+async function fondear(page, f) {
+  await page.evaluate(f => { const a = st.cfg.acs; if (a && typeof a === 'object') a.Bancos = (+a.Bancos || 0) + f; else st.cfg.s0 = (+st.cfg.s0 || 0) + f; save(); render(); }, f);
+}
+async function movBtn(page, texto, a) {
+  await page.evaluate(() => { st.mov.forEach(x => { ui.dop[x.d] = true; }); render(); });
+  const w = page.locator('.m5w').filter({ has: page.locator('.m5i', { hasText: texto }) }).first();
+  if (!(await w.locator('[data-a="' + a + '"]').count())) await w.locator('.m5i').click();
+  return w.locator('[data-a="' + a + '"]').first();
+}
 async function addMovement(page, { tipo = 'G', monto, desc }) {
+  if (tipo === 'G') {
+    const falta = await page.evaluate(m => { try { return Math.max(0, m - saldoCta('Bancos')); } catch (e) { return -1; } }, Number(monto));
+    if (falta > 0) await fondear(page, Math.ceil(falta));
+  }
   await page.click('.tabs .plus');
   if (tipo === 'I') await page.click('.sh .seg button[data-v="I"]');
   await page.fill('#fm', String(monto));
@@ -296,7 +311,7 @@ for (const device of ['iPhone 8', 'iPhone 13']) {
     await page.click('.sh .chip[data-v="Deudas"]'); await fits('deuda en cuotas');
     await page.fill('#fx', 'Celular'); await page.click('.sh .pri[data-a="save"]');
     await page.click('.tabs button[data-v="mov"]');
-    await page.locator('[data-a="medit"]').first().click(); await fits('editar movimiento'); await close();
+    await (await movBtn(page, 'Celular', 'medit')).click(); await fits('editar movimiento'); await close();
     await page.click('.tabs button[data-v="debt"]');
     await page.locator('[data-a="dedit"]').first().click(); await fits('editar deuda'); await close();
     await page.click('.tabs button[data-v="home"]');
@@ -394,6 +409,7 @@ test('se sincroniza al instante al registrar y al pagar una cuota', async () => 
   await new Promise(r => setTimeout(r, 900));
   assert.strictEqual(posts.filter(p => p.action === 'sync').length, n0 + 1, 'registro');
   // Cuota planificada que vence hoy -> "Ya pagué"
+  await fondear(page, 100);
   await page.click('.tabs .plus');
   await page.fill('#fm', '80');
   await page.click('.sh .chip[data-v="Deudas"]');
@@ -454,12 +470,16 @@ test('libre para gastar y análisis usan el saldo real, no lo planeado', async (
 
 test('los meses se listan del más reciente al más antiguo', async () => {
   const { ctx, page } = await open();
+  await fondear(page, 100);
   for (const [dia, desc] of [['2026-10-05', 'Viejo'], ['2026-12-20', 'Nuevo'], ['2026-11-10', 'Medio']]) {
     await page.click('.tabs .plus'); await page.fill('#fm', '5'); await page.fill('#fx', desc); await page.fill('#fd', dia);
     await page.click('.sh .pri[data-a="save"]');
   }
   await page.click('.tabs button[data-v="mov"]');
-  await page.click('[data-a="allm"]');
+  await page.click('[data-a="fso"]');
+  await page.click('.sh button:has-text("Todos los meses")');
+  if (await page.locator('.sh [data-a="fsx"]').count()) await page.locator('.sh [data-a="fsx"]').first().click();
+  await page.evaluate(() => { st.mov.forEach(x => { ui.dop[x.d] = true; }); render(); });
   const txt = await page.textContent('#app');
   assert.ok(txt.indexOf('Nuevo') < txt.indexOf('Medio') && txt.indexOf('Medio') < txt.indexOf('Viejo'));
   await ctx.close();
@@ -598,6 +618,7 @@ const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(
 
 test('movimientos: dentro del mes, del día 1 al último', async () => {
   const { ctx, page } = await open();
+  await fondear(page, 100);
   const ym = hoy();
   for (const [dia, desc] of [[ym + '-15', 'Quince'], [ym + '-31'.replace(/-31$/, '-28'), 'Veintiocho'], [ym + '-10', 'Diez']]) {
     await page.click('.tabs .plus'); await page.fill('#fm', '10'); await page.fill('#fx', desc); await page.fill('#fd', dia);
@@ -605,10 +626,11 @@ test('movimientos: dentro del mes, del día 1 al último', async () => {
     await page.click('.sh .pri[data-a="save"]');
   }
   await page.click('.tabs button[data-v="mov"]');
+  await page.evaluate(() => { st.mov.forEach(x => { ui.dop[x.d] = true; }); render(); });
   let txt = await page.textContent('#app');
   assert.ok(txt.indexOf('Diez') < txt.indexOf('Quince') && txt.indexOf('Quince') < txt.indexOf('Veintiocho'), 'del día 1 al último');
   // Marcar uno como pagado no cambia el orden.
-  await page.locator('.item', { hasText: 'Diez' }).locator('[data-a="tog"]').click();
+  await (await movBtn(page, 'Diez', 'tog')).click();
   txt = await page.textContent('#app');
   assert.ok(txt.indexOf('Diez') < txt.indexOf('Quince'), 'pagar no cambia el orden');
   await ctx.close();
@@ -616,6 +638,7 @@ test('movimientos: dentro del mes, del día 1 al último', async () => {
 
 test('nuevo diseño: sin emojis, íconos de línea, filtros en una línea y meses con mayúscula', async () => {
   const { ctx, page, errors } = await open({ device: 'iPhone SE' });
+  await fondear(page, 100);
   await page.click('.tabs .plus'); await page.fill('#fm', '12'); await page.fill('#fx', 'Pan'); await page.click('.sh .pri[data-a="save"]');
   for (const tab of ['home', 'mov', 'debt', 'sav', 'plan', 'mant']) {
     await page.click('.tabs button[data-v="' + tab + '"]');
@@ -624,11 +647,12 @@ test('nuevo diseño: sin emojis, íconos de línea, filtros en una línea y mese
   }
   assert.strictEqual(await page.locator('.tabs svg.ic').count(), 7, 'barra con 6 íconos y el botón +');
   await page.click('.tabs button[data-v="mov"]');
-  const tops = (await page.$$eval('.chips.one .chip', b => b.map(x => Math.round(x.getBoundingClientRect().top)))).slice(0, 4);
-  assert.strictEqual(tops.length, 4); assert.strictEqual(new Set(tops).size, 1, 'los 4 filtros en una sola línea');
-  const h2 = await page.textContent('#app h2');
-  assert.match(h2, /^[A-ZÁÉÍÓÚ]/, 'el mes empieza con mayúscula: ' + h2);
-  assert.strictEqual(await page.locator('.item.due .dt').count() > 0, true, 'fecha grande a la izquierda');
+  // Movimientos: Todos/Planeados/Reales, la lupa y Filtros en una sola línea.
+  const mids = await page.$$eval('.m5bar .m5seg button, .m5bar .m5ic', b => b.map(x => { const r = x.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  assert.strictEqual(mids.length, 5); assert.ok(Math.max(...mids) - Math.min(...mids) <= 3, 'selector, lupa y filtros en una sola línea: ' + mids);
+  const mes = await page.evaluate(() => cap(ml(ui.mes)));
+  assert.match(mes, /^[A-ZÁÉÍÓÚ]/, 'el mes empieza con mayúscula: ' + mes);
+  assert.ok(await page.locator('.m5d .m5b').count() > 0, 'fecha grande a la izquierda de cada día');
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
@@ -648,16 +672,18 @@ test('ajustes: con presupuesto, Editar y Eliminar quedan en una sola fila', asyn
   await ctx.close();
 });
 
-test('movimientos: "Planeado · Marcar real", Editar y Eliminar en una sola fila', async () => {
+test('movimientos: al tocar un planeado salen Marcar real, Editar, Duplicar y Eliminar', async () => {
   for (const device of ['iPhone 8', 'iPhone 13']) {
     const { ctx, page, errors } = await open({ device });
     await page.click('.tabs .plus'); await page.fill('#fm', '2650'); await page.fill('#fx', 'Sueldo de Diciembre');
     await page.click('.sh [data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
     await page.click('.tabs button[data-v="mov"]');
-    const it = page.locator('.item', { hasText: 'Sueldo de Diciembre' });
-    assert.strictEqual((await it.locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
-    const ys = await Promise.all(['tog', 'medit', 'del'].map(a => it.locator('[data-a="' + a + '"]').boundingBox().then(b => Math.round(b.y + b.height / 2))));
-    assert.ok(Math.max(...ys) - Math.min(...ys) < 3, device + ': en una sola fila ' + ys);
+    assert.strictEqual(await page.locator('.m5bt').count(), 0, 'sin botones hasta tocar el movimiento');
+    const tog = await movBtn(page, 'Sueldo de Diciembre', 'tog');
+    assert.strictEqual((await tog.textContent()).trim(), 'Marcar real');
+    assert.match(await page.textContent('.m5w.op'), /Planeado[\s\S]*Marcar real[\s\S]*Editar[\s\S]*Duplicar[\s\S]*Eliminar/);
+    const sobra = await page.locator('.m5w.op').evaluate(el => el.scrollWidth - el.clientWidth);
+    assert.ok(sobra <= 0, device + ': los botones no se salen de la pantalla');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   }
@@ -733,14 +759,16 @@ test('escenario del calendario: lo planeado hasta esa fecha se ve pagado sin cam
   assert.match(deb, /Celular/, 'la deuda se mantiene');
   assert.match(deb, /Pagado S\/ 100\.00/, 'la cuota de diciembre se ve pagada');
   await page.click('.tabs button[data-v="mov"]');
-  const it = page.locator('.item', { hasText: 'Sueldo dic' });
-  assert.strictEqual((await it.locator('[data-a="tog"]').textContent()).trim(), 'Cobrado · escenario');
-  await it.locator('[data-a="tog"]').click();
+  await page.evaluate(() => { st.mov.forEach(x => { ui.dop[x.d] = true; }); render(); });
+  const it = page.locator('.m5w', { hasText: 'Sueldo dic' });
+  assert.match(await it.textContent(), /Cobrado · escenario/);
+  await it.locator('.m5i').click();
+  assert.strictEqual(await it.locator('[data-a="tog"]').count(), 0, 'en el escenario no se puede marcar');
   assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.s)), ['P', 'P', 'P'], 'tus datos siguen como planeados');
   await page.click('.top [data-a="cal"]'); await page.click('.sh [data-a="vdx"]');
   assert.strictEqual(await page.locator('.top .bell.on').count(), 0);
   assert.strictEqual(await page.locator('.sh').count(), 0);
-  assert.strictEqual((await page.locator('.item', { hasText: 'Sueldo dic' }).locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
+  assert.match(await page.locator('.m5w', { hasText: 'Sueldo dic' }).textContent(), /Planeado/);
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
@@ -794,6 +822,7 @@ test('iPhone: las sincronizaciones normales no usan keepalive (con la redirecci�
   await page.exposeFunction('__ka', v => ka.push(v));
   await page.evaluate(() => { const f = window.fetch; window.__n = 0; window.fetch = (u, o) => { window.__n++; window.__ka(!!(o && o.keepalive)); return f(u, o); }; });
   await cerrarAvisos(page);
+  await fondear(page, 100);
   await page.click('.tabs .plus'); await page.fill('#fm', '12'); await page.fill('#fx', 'Pan'); await page.click('.sh .pri[data-a="save"]');
   await page.waitForFunction(() => window.__n >= 1 && gs.status === 'ok' && !gs.busy);
   assert.ok(ka.length >= 1, 'hubo envío');
@@ -1010,11 +1039,11 @@ test('por reconocer: descartar pide confirmación y Editar abre el formulario ll
 });
 
 test('por reconocer: usa la categoría que ya usaste para ese comercio y convierte dólares', async () => {
-  const extra = `localStorage.setItem('cf_app_v1', JSON.stringify({ cfg: { s0: 100, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 }));`;
+  const extra = `localStorage.setItem('cf_app_v1', JSON.stringify({ cfg: { s0: 500, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 }));`;
   const pend = [{ id: 'c-9', o: 'Transferencia Interbank', t: 'G', m: 85, mo: 'USD', d: HOYS, h: '19:20', x: 'Proveedor Prueba', c: '', p: false },
     { id: 'c-8', o: 'Yape', t: 'G', m: 12, mo: 'PEN', d: HOYS, h: '08:00', x: 'UBER TRIP', c: '', p: false }];
   const sh = sheetConPend(pend);
-  sh.db.ts = 1; sh.db.state = JSON.stringify({ cfg: { s0: 100, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 });
+  sh.db.ts = 1; sh.db.state = JSON.stringify({ cfg: { s0: 500, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 });
   const { ctx, page, errors } = await open({ init: GS_INIT('pq4', extra), reply: sh.reply, keepAvisos: true });
   await dismissAvisos(page);
   await abrirGruposPq(page);
@@ -1196,6 +1225,37 @@ test('campana abierta a mano: "Entendido" sale activo sin abrir cada categoría 
   assert.ok(await page.locator('.sh.avs .pri').isEnabled(), 'abierta a mano: Entendido activo');
   await page.click('.sh.avs .pri');
   assert.strictEqual(await page.locator('.sh').count(), 0);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('recibo de Claro: entra solo como planeado y, al salir el monto exacto, se marca pagado sin preguntar', async () => {
+  const d = k => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const sh = sheetConPend([{ id: 'r-1', o: 'Recibo Claro', t: 'G', m: 66.04, mo: 'PEN', d: d(4), h: '', x: 'Línea 071', c: 'Servicios', p: false }]);
+  const est = JSON.stringify({ cfg: { s0: 500, ok: true }, mov: [], ts: 1 });
+  sh.db.ts = 1; sh.db.state = est;
+  const { ctx, page, errors } = await open({ init: GS_INIT('rc1', `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`), reply: sh.reply, keepAvisos: true });
+  await page.waitForFunction(() => st.mov.some(v => v.src === 'r-1'), null, { timeout: 10000 });
+  const r = await page.evaluate(() => st.mov.find(v => v.src === 'r-1'));
+  assert.deepStrictEqual([r.t, r.c, r.x, r.m, r.s], ['G', 'Servicios', 'Línea 071', 66.04, 'P'], 'planeado, aún no cuenta');
+  assert.strictEqual(await page.evaluate(() => pqList().length), 0, 'el recibo no queda por reconocer');
+  sh.pend.push({ id: 'c-50', o: 'Débito BCP', t: 'G', m: 66.04, mo: 'PEN', d: d(0), h: '10:00', x: 'PAGO CLARO', c: '', p: false });
+  await page.evaluate(() => gsRun());
+  await page.waitForFunction(() => st.mov.find(v => v.src === 'r-1' || (v.x === 'Línea 071' && v.s === 'R')) && st.mov.find(v => v.x === 'Línea 071').s === 'R', null, { timeout: 10000 });
+  assert.strictEqual(await page.evaluate(() => st.mov.filter(v => v.x === 'Línea 071').length), 1, 'no se duplica');
+  assert.strictEqual(await page.evaluate(() => saldoCta('Bancos')), 433.96, '500 − 66.04');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('ninguna cuenta queda en negativo: un gasto mayor al saldo no se guarda y avisa', async () => {
+  const { ctx, page, errors } = await open();
+  await fondear(page, 50);
+  await page.click('.tabs .plus'); await page.fill('#fm', '80'); await page.fill('#fx', 'Muy caro');
+  await page.click('.sh .pri[data-a="save"]');
+  assert.match(await page.textContent('body'), /No alcanza: Bancos quedaría en -S\/\s*30\.00/);
+  assert.strictEqual(await page.evaluate(() => st.mov.filter(v => v.x === 'Muy caro').length), 0);
+  assert.strictEqual(await page.evaluate(() => saldoCta('Bancos')), 50);
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
