@@ -29,6 +29,7 @@ async function open(opts = {}) {
   const ctx = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, reducedMotion: opts.motion ? 'no-preference' : 'reduce', ...(opts.device ? devices[opts.device] : {}) });
   const page = await ctx.newPage();
   if (opts.clock) { await page.clock.install(); await page.addInitScript(() => { window.GS_MAX_TEST = 2e9; }); } // con reloj simulado, los saltos de 15 min no son esperas reales de la red
+  if (!opts.reg) await page.addInitScript(() => { try { localStorage.setItem('cf_reg_no', '1'); } catch (e) {} }); // el registro inicial se prueba aparte
   if (opts.init) await page.addInitScript(opts.init);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -1382,5 +1383,54 @@ test('Por persona: asignar deudas ya creadas a una persona (sin crear pagos nuev
   assert.strictEqual(await page.evaluate(() => st.mov.length), n0, 'no crea movimientos');
   assert.match(await page.textContent('.m5g'), /Mamá/);
   assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('registro inicial con Memo: sale con la app vacía, guarda cuentas, sueldo, pagos, ahorro, categorías, topes y color', async () => {
+  const { ctx, page, errors } = await open({ reg: true });
+  await page.waitForFunction(() => window.regMemo && regMemo.abierto());
+  const go = () => page.click('#regm >> .go'), t = x => page.locator('#ph .bd button', { hasText: x }).first().click();
+  const K = async x => { for (const c of x) await page.locator(`.kp [data-v="${c}"]`).click(); };
+  await go(); await page.fill('#nom', 'Ana'); await go();
+  assert.match(await page.locator('.co.on').innerText(), /Azul Memo/, 'el color de QA viene elegido');
+  await t('Verde pino'); await go(); await t('BCP'); await go();
+  await K('1000'); await go(); await K('50'); await go(); await go();
+  await page.locator('#edad').fill('30'); await go(); await t('En planilla'); await t('Siempre lo mismo');
+  await K('2500'); await go(); await t('28'); await go();
+  await t('Luz'); await K('90'); await go(); await page.locator('.dy button').nth(9).click(); await go();
+  await t('Préstamo'); await K('300'); await go(); await K('4'); await go(); await page.locator('.dy button').nth(19).click(); await go();
+  await go(); await page.locator('#aho').fill('200'); await go();
+  await t('Alimentación'); await go(); await page.locator('.cb input').first().fill('500'); await go();
+  await go();
+  await page.waitForFunction(() => !regMemo.abierto());
+  const r = await page.evaluate(() => ({ cfg: st.cfg, mov: st.mov, goals: st.goals, cats: st.cats.G.map(c => c.n), ac: getComputedStyle(document.documentElement).getPropertyValue('--ac').trim() }));
+  assert.deepStrictEqual(r.cfg.acs, { Bancos: 1000, Efectivo: 50 });
+  assert.strictEqual(r.cfg.s0, 1050); assert.strictEqual(r.cfg.ok, true); assert.strictEqual(r.cfg.col, 'pino');
+  assert.strictEqual(r.mov.filter(v => v.c === 'Sueldo').length, 12);
+  assert.strictEqual(r.mov.filter(v => v.c === 'Servicios' && v.n === 'Luz').length, 12);
+  assert.deepStrictEqual(r.mov.filter(v => v.c === 'Deudas').map(v => v.x), [1, 2, 3, 4].map(k => 'Préstamo · cuota ' + k + '/4'));
+  assert.ok(r.mov.every(v => v.s === 'P'), 'todo queda planeado');
+  assert.strictEqual(r.goals.length, 1); assert.strictEqual(r.mov.filter(v => v.c === 'Ahorro' && v.a === r.goals[0].id).length, 12);
+  assert.ok(r.cats.includes('Alimentación') && !r.cats.includes('Ropa') && r.cats.includes('Deudas'));
+  assert.deepStrictEqual(r.cfg.lim, { 'Alimentación': 500 });
+  assert.strictEqual(r.ac, '#347a61', 'se aplica el color elegido');
+  // En Ajustes se cambia el color
+  await page.evaluate(() => { ui.av = false; ui.tab = 'mant'; render(); });
+  await page.click('[data-a="apcol"][data-v="qa"]');
+  assert.strictEqual(await page.evaluate(() => st.cfg.col), 'qa');
+  assert.strictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()), '#2f54eb');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('registro inicial: no sale si ya hay datos ni si la hoja no responde', async () => {
+  const est = JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [{ id: 1, t: 'G', c: 'Otros', x: 'x', d: '2099-01-01', m: 1, s: 'P' }], ts: 1 });
+  let { ctx, page } = await open({ reg: true, init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});` });
+  await page.waitForTimeout(1600);
+  assert.strictEqual(await page.evaluate(() => regMemo.abierto()), false);
+  await ctx.close();
+  ({ ctx, page } = await open({ reg: true, reply: () => ({ ok: false, error: 'falla' }), init: `localStorage.setItem('cf_gs', JSON.stringify({on:true,url:'https://script.google.com/macros/s/X/exec',token:'t'}));` }));
+  await page.waitForTimeout(2500);
+  assert.strictEqual(await page.evaluate(() => regMemo.abierto()), false);
   await ctx.close();
 });
