@@ -59,6 +59,10 @@ const CORREOS = {
   publicidad: { de: 'bcpcomunica@email.bcp.com.pe', asunto: '¡GANASTE CON TU APP! Descubre los beneficios de realizar un pago de servicios',
     cuerpo: 'Paga tus servicios desde S/ 28.90 y gana. Válido hasta el 08 de diciembre de 2026 - 11:59 PM' },
   claveBcp: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Constancia de Configuración de Clave', cuerpo: 'Realizaste el cambio de clave el 08 de diciembre de 2026 - 01:00 PM. Cargo S/ 0.00' },
+  yapeoBcp: { de: 'BCP Notificaciones <notificaciones@notificacionesbcp.com.pe>', asunto: 'Constancia de Yapeo a Celular - Servicio de Notificaciones BCP',
+    cuerpo: '| Hola *Ana Lucía,* Realizaste un yapeo a celular de *S/ 6.00* desde tu *Clasica Soles.* A continuación, te enviamos los datos de tu operación. |\n| |\n| *Montos* |\n| |\n\n| |\n| Monto enviado | *S/ 6.00* |\n\n| |\n| *Datos de la operación* |\n| Operación realizada | *Yapear a celular* |\n| Fecha y hora | *18 de diciembre de 2026 - 08:29 PM* |\n| Enviado a | *Ju*** Pe*** G.* *** **2 071 |\n| Destino | *Banco Prueba* |\n| Número de operación | [*00000000*](#) |' },
+  entreMisCuentas: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Constancia de Transferencia Entre mis Cuentas - Servicio de Notificaciones BCP',
+    cuerpo: '| Hola *Ana,* Realizaste una transferencia de *S/ 5.00* desde tu *Clasica.* |\n| *Montos* |\n| Monto transferido | *S/ 5.00* |\n| Fecha y hora | *17 de diciembre de 2026 - 02:50 PM* |' },
   rechazo: { de: 'notificaciones@notificacionesbcp.com.pe', asunto: 'Se rechazó tu compra por fondos insuficientes', cuerpo: 'Se rechazó tu compra de S/ 20.00 el 08 de diciembre de 2026 - 01:00 PM' }
 };
 
@@ -305,7 +309,7 @@ test('toma cualquier salida de BCP, Yape o Interbank: transferencias, pagos de s
 const appSt = s => JSON.parse(s.ctx.leerEstado().state);
 const PLAN = [
   { id: 901, t: 'G', c: 'Servicios', d: '2026-12-20', m: 10, s: 'P', x: 'Cuota Celular' },
-  { id: 902, t: 'G', c: 'Deudas', d: '2027-01-20', m: 10, s: 'P', x: 'Cuota Celular' },
+  { id: 902, t: 'G', c: 'Deudas', d: '2026-11-20', m: 10, s: 'P', x: 'Cuota Celular' },
   { id: 903, t: 'G', c: 'Deudas', d: '2026-12-08', m: 10.5, s: 'P', x: 'Otra cuota' },
   { id: 904, t: 'I', c: 'Freelance', d: '2026-12-30', m: 50, s: 'P', x: 'Pago web Juan' },
   { id: 905, t: 'G', c: 'Servicios', d: '2026-12-01', m: 10, s: 'R', x: 'Ya pagado' }
@@ -318,9 +322,9 @@ test('salida con el mismo monto que un pago planificado: el bot pregunta y "Sí"
   const msgs = s.enviados().map(c => c.body);
   const q = msgs.find(b => /¿Cuál de estos gastos es\?/.test(b.text));
   assert.ok(q, 'pregunta por la salida de S/ 10.00');
-  assert.strictEqual(q.text, '🔗 Leí el correo de tu banco: el monto que salió es igual a 2 gastos que tenías planificados:\n\nPagaste: S/ 10.00 · Okt Tienda Prueba PE (Débito BCP) · 08/12/2026 2:27 p. m.\nPlanificados:\n1. Cuota Celular · S/ 10.00 · vence el 20/12/2026\n2. Cuota Celular · S/ 10.00 · vence el 20/01/2027\n\n¿Cuál de estos gastos es?\n\nSi prefieres, confírmalo luego en la campana de tu app.');
+  assert.strictEqual(q.text, '🔗 Leí el correo de tu banco: el monto que salió es igual a 2 gastos que tenías planificados:\n\nPagaste: S/ 10.00 · Okt Tienda Prueba PE (Débito BCP) · 08/12/2026 2:27 p. m.\nPlanificados:\n1. Cuota Celular · S/ 10.00 · vence el 20/12/2026\n2. Cuota Celular · S/ 10.00 · vence el 20/11/2026\n\n¿Cuál de estos gastos es?\n\nSi prefieres, confírmalo luego en la campana de tu app.');
   assert.deepStrictEqual(q.reply_markup.inline_keyboard.map(f => [f[0].text, f[0].callback_data]), [
-    ['✅ Sí, es Cuota Celular (20/12)', 'mt:c-m0:901'], ['✅ Sí, es Cuota Celular (20/01)', 'mt:c-m0:902'], ['No, es otro gasto', 'mt:c-m0:n']]);
+    ['✅ Sí, es Cuota Celular (20/12)', 'mt:c-m0:901'], ['✅ Sí, es Cuota Celular (20/11)', 'mt:c-m0:902'], ['No, es otro gasto', 'mt:c-m0:n']]);
   assert.ok(msgs.some(b => /Detecté una salida nueva:[\s\S]*Juan Perez G · S\/ 1250\.50/.test(b.text)), 'la otra salida (sin coincidencia) se avisa como siempre');
   const msgId = JSON.parse(s.props.TG_MATCH)['c-m0'].msg;
   s.tocar('mt:c-m0:901', msgId);
@@ -405,4 +409,30 @@ test('sin el monto exacto no pregunta nada (ni con planificados ya pagados o abo
   s.ctx.revisarCorreos();
   assert.match(s.ultimo().body.text, /Detecté una salida nueva/);
   assert.strictEqual(s.props.TG_MATCH, undefined);
+});
+
+test('lee los yapeos hechos desde la app del BCP ("Constancia de Yapeo a Celular") y no cuenta los pases entre tus cuentas BCP', () => {
+  const s = load(BASE, { correos: ['yapeoBcp', 'entreMisCuentas', 'bcp', 'yapeo', 'pagoYape'] });
+  estadoApp(s);
+  const n = s.ctx.revisarCorreos();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(n.map(p => [p.o, p.m, p.d, p.h, p.x]))), [
+    ['Yape BCP', 6, '2026-12-18', '20:29', 'Yapeo a Ju Pe G.'],
+    ['Débito BCP', 10, '2026-12-08', '14:27', 'Okt Tienda Prueba PE'],
+    ['Yape', 5, '2026-12-06', '11:47', 'PAGOEFECTIVO'],
+    ['Yape', 15.82, '2026-12-07', '19:53', 'TIENDA-PRUEBA']]);
+  assert.match(s.ultimo().body.text, /Detecté 4 salidas nuevas/, 'varios correos juntos llegan todos en un solo aviso');
+});
+
+test('coincidencias: no ofrece pagos de meses futuros ni empareja un ingreso con el Sueldo', () => {
+  const s = load(BASE).ctx;
+  const st = { mov: [
+    { id: 1, t: 'G', c: 'Hogar', d: '2026-12-05', m: 900, s: 'P', x: 'Alquiler dic' },
+    { id: 2, t: 'G', c: 'Hogar', d: '2027-01-05', m: 900, s: 'P', x: 'Alquiler ene' },
+    { id: 3, t: 'G', c: 'Hogar', d: '2026-11-05', m: 900, s: 'P', x: 'Alquiler nov sin pagar' },
+    { id: 4, t: 'I', c: 'Sueldo', d: '2026-12-30', m: 3200, s: 'P', x: 'Sueldo' },
+    { id: 5, t: 'I', c: 'Freelance', d: '2026-12-28', m: 3200, s: 'P', x: 'Proyecto' }] };
+  const g = s.coincidencias(st, { t: 'G', m: 900, mo: 'PEN', d: '2026-12-10' }).map(v => v.id);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(g)), [1, 3], 'diciembre y lo vencido de noviembre, no enero');
+  const i = s.coincidencias(st, { t: 'I', m: 3200, mo: 'PEN', d: '2026-12-30' }).map(v => v.id);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(i)), [5], 'el sueldo no se empareja');
 });

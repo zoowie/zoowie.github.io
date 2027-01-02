@@ -734,7 +734,7 @@ const PEND_DIAS = 60;                      // se guardan 60 días
 // Se leen todos los correos de estos bancos; solo se toman los que indican una salida de dinero.
 const CORREO_REMITENTES = ['yape.pe', 'netinterbank.com.pe', 'interbank.pe', 'notificacionesbcp.com.pe', 'bcp.com.pe', 'viabcp.com'];
 // Correos que no son una salida aunque traigan un monto (rechazos, publicidad, claves, avisos de cuenta).
-const CORREO_NO_SALIDA = /rechaz|cambio de moneda|clave|c[oó]digo de verificaci|afiliaci|registro|fue creada|t[eé]rminos|estado de cuenta|informaci[oó]n de tu cr[eé]dito|comprobante electr[oó]nico|te yapearon|recibiste|abono|dep[oó]sito recibido|promoci|descubre|beneficio|gana|sorteo|fraude/i;
+const CORREO_NO_SALIDA = /entre mis cuentas|rechaz|cambio de moneda|clave|c[oó]digo de verificaci|afiliaci|registro|fue creada|t[eé]rminos|estado de cuenta|informaci[oó]n de tu cr[eé]dito|comprobante electr[oó]nico|te yapearon|recibiste|abono|dep[oó]sito recibido|promoci|descubre|beneficio|gana|sorteo|fraude/i;
 // Palabras que indican que salió dinero.
 const CORREO_SALIDA = /realizaste|acabas de yapear|pago exitoso|tu pago en|constancia de (pago|transferencia|yapeo|plin|operaci|retiro|env[ií]o)|transferiste|enviaste|pagaste|consumo|retiro|disposici[oó]n de efectivo|pago de servicio|pago de tarjeta|debitamos|cargo/i;
 const HORAS_INGRESOS = [15, 21];           // Telegram pregunta por tus ingresos a estas horas (Lima)
@@ -815,7 +815,8 @@ function leerMonto(t) {
   return m ? { m: Number(m[2].replace(/,/g, '')), mo: m[1] === 'S/' ? 'PEN' : 'USD' } : null;
 }
 function campo(t, etiqueta, fin) {
-  const re = new RegExp(etiqueta + '\\s*:?\\s*(.+?)\\s*(?:\\n|' + (fin || '$^') + ')', 'i');
+  // La etiqueta debe ser la palabra completa ("Monto" no debe tomar "Montos").
+  const re = new RegExp(etiqueta + '(?![A-Za-zÁÉÍÓÚáéíóúñ])\\s*:?\\s*(.+?)\\s*(?:\\n|' + (fin || '$^') + ')', 'i');
   const m = re.exec(t);
   return m ? m[1].trim() : '';
 }
@@ -840,7 +841,7 @@ function leerCorreoGenerico(de, asunto, cuerpo, msgId) {
   const t = limpiarTexto(cuerpo), cab = asunto + ' ' + t.slice(0, 400);
   if (CORREO_NO_SALIDA.test(asunto) || CORREO_NO_SALIDA.test(t.slice(0, 200)) || !CORREO_SALIDA.test(cab)) return null;
   const f = leerFechaHora(t);
-  const mon = leerMonto(campo(t, 'Monto total') || campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || campo(t, 'Importe') || campo(t, 'Total') || campo(t, 'Monto') || t);
+  const mon = leerMonto(campo(t, 'Monto total') || campo(t, 'Monto enviado') || campo(t, 'Monto transferido') || campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || campo(t, 'Importe') || campo(t, 'Total') || campo(t, 'Monto') || t);
   if (!mon || !(mon.m > 0) || !f) return null;
   const dest = campo(t, 'Destinatario') || campo(t, 'Beneficiario') || campo(t, 'Nombre del Beneficiario');
   const x = (campo(t, 'Comercio') || campo(t, 'Empresa') || campo(t, 'Servicio') || dest || asunto).replace(/\b\d{6,}\b/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -874,6 +875,13 @@ function leerCorreoConocido(de, asunto, cuerpo, msgId) {
     mon = leerMonto(campo(t, 'Monto y moneda') || campo(t, 'Moneda y monto') || campo(t, 'Monto') || t);
     x = (campo(t, 'Comercio') || campo(t, 'Destinatario') || campo(t, 'Empresa') || campo(t, 'Servicio')).replace(/\b\d{6,}\b/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
     propio = /plin|transferencia/i.test(o) && esPropio(campo(t, 'Destinatario'));
+  } else if (de.indexOf('bcp') >= 0 && /realizaste un yapeo/i.test(t)) {
+    // Yapeo hecho desde la app del BCP ("Constancia de Yapeo a Celular")
+    o = 'Yape BCP';
+    mon = leerMonto(campo(t, 'Monto enviado') || t);
+    const dest = campo(t, 'Enviado a').replace(/\*+/g, ' ').replace(/\b\d[\d ]*\b/g, ' ').replace(/\s+/g, ' ').trim();
+    x = dest ? 'Yapeo a ' + dest : 'Yapeo a celular';
+    propio = esPropio(dest);
   } else if (de.indexOf('bcp') >= 0 && /realizaste un consumo/i.test(t)) {
     o = /cr[eé]dito/i.test(asunto + ' ' + t.slice(0, 300)) ? 'Crédito BCP' : 'Débito BCP';
     const mm = /consumo de\s+(?:S\/|US\$)\s*[\d,.]+\s+con tu\s+[^.]*?\s+en\s+(.+?)\.\s/i.exec(t);
@@ -883,23 +891,84 @@ function leerCorreoConocido(de, asunto, cuerpo, msgId) {
   if (!mon || !(mon.m > 0) || !f) return undefined;
   return { id: 'c-' + msgId, o: o, t: 'G', m: mon.m, mo: mon.mo, d: f.d, h: f.h, x: x || o, c: '', p: propio };
 }
+/* --- Recibos de Claro y WIN ---
+ * Cuando llega el recibo a tu nombre, va a la lista de la app (como recibo, no como salida) y la app lo registra solo
+ * como pago planificado en Servicios, con la fecha de vencimiento. Claro: "Línea" + 3 últimos dígitos del número. */
+const RECIBO_REMITENTES = ['mailclaro.com.pe', 'winet.com.pe'];
+const MESES_LARGOS = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+function mesNum(txt) { const k = sinTildes(txt).toLowerCase(); return MESES_LARGOS[k] || MESES_ES[k.slice(0, 3)] || 0; }
+// Año del vencimiento: el del correo, o el siguiente si vence en un mes "anterior" (recibo de diciembre que vence en enero).
+function fechaVence(dia, mes, fechaCorreo) {
+  const f = fechaCorreo instanceof Date ? fechaCorreo : new Date();
+  const mc = Number(Utilities.formatDate(f, TZ, 'M')), yc = Number(Utilities.formatDate(f, TZ, 'yyyy'));
+  const y = mes < mc - 6 ? yc + 1 : mes > mc + 6 ? yc - 1 : yc;
+  return y + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0');
+}
+function leerRecibo(de, asunto, cuerpo, msgId, fechaCorreo) {
+  de = String(de || '').toLowerCase(); asunto = String(asunto || '');
+  let emp = '';
+  if (de.indexOf('mailclaro.com.pe') >= 0 && /^\s*recibo claro/i.test(asunto)) emp = 'Claro';
+  else if (de.indexOf('winet.com.pe') >= 0 && /recibo digital/i.test(asunto)) emp = 'WIN';
+  else return null;
+  const t = limpiarTexto(String(cuerpo || '').replace(/-{3,}/g, ' '));
+  const quien = /hola,?\s+([A-Za-zÁÉÍÓÚÑáéíóúñ ]{4,80}?)\s*[,!]/i.exec(t);
+  if (!quien || !esPropio(quien[1])) return null; // solo los recibos a tu nombre
+  let mon = null, dia = 0, mes = 0, x = '';
+  if (emp === 'Claro') {
+    const mm = /monto (?:total )?a pagar(?: es)?\s*:?\s*S\/\s*([\d,]+(?:\.\d{1,2})?)/i.exec(t);
+    mon = mm ? Number(mm[1].replace(/,/g, '')) : null;
+    const mf = /[uú]ltimo d[ií]a de pago\s*:?\s*(\d{1,2})\s*\/\s*([A-Za-zÁÉÍÓÚáéíóú]{3,10})/i.exec(t);
+    if (mf) { dia = Number(mf[1]); mes = mesNum(mf[2]); }
+    const num = (/(\d{9})\s*$/.exec(asunto) || /m[oó]vil\s*-\s*(\d{9})/i.exec(t) || [])[1];
+    x = num ? 'Línea ' + num.slice(-3) : 'Claro';
+  } else {
+    const mm = /total del mes\s*S\/\s*([\d,]+(?:\.\d{1,2})?)/i.exec(t) || /total\s*:?\s*S\/\s*([\d,]+(?:\.\d{1,2})?)/i.exec(t);
+    mon = mm ? Number(mm[1].replace(/,/g, '')) : null;
+    const mf = /fecha de vencimiento\s*:?\s*(?:[A-Za-zÁÉÍÓÚáéíóú]+\s+)?(\d{1,2})\s+(?:de\s+)?([A-Za-zÁÉÍÓÚáéíóú]{3,10})/i.exec(t);
+    if (mf) { dia = Number(mf[1]); mes = mesNum(mf[2]); }
+    x = 'Internet WIN';
+  }
+  if (!(mon > 0) || !dia || !mes) return null;
+  return { id: 'r-' + msgId, o: 'Recibo ' + emp, t: 'G', m: mon, mo: 'PEN', d: fechaVence(dia, mes, fechaCorreo), h: '', x: x, c: 'Servicios', p: false };
+}
 function revisarCorreos() {
   if (prop('LEER_CORREOS', 'si').toLowerCase() === 'no') return [];
   const lock = LockService.getScriptLock();
   try { lock.waitLock(10000); } catch (err) { return []; }
   try {
-    const desde = Number(prop('LECTOR_DESDE', '0')) || 0, ya = {}, lista = [];
-    pendFilas().forEach(p => { ya[p.id] = 1; });
+    const desde = Number(prop('LECTOR_DESDE', '0')) || 0, ya = {}, lista = [], recYa = {};
+    // Recibos: solo vale el primer correo de cada línea/servicio en el mes; los siguientes (recordatorios, reenvíos) se ignoran.
+    const recKey = p => String(p.o || '') + '|' + String(p.x || '') + '|' + String(p.d || '').slice(0, 7);
+    pendFilas().forEach(p => { ya[p.id] = 1; if (/^r-/.test(p.id)) recYa[recKey(p)] = 1; });
     const q = 'from:(' + CORREO_REMITENTES.join(' OR ') + ') newer_than:3d';
+    const recibos = [];
+    GmailApp.search('from:(' + RECIBO_REMITENTES.join(' OR ') + ') subject:recibo newer_than:7d', 0, 20).forEach(th => th.getMessages().forEach(m => {
+      if (ya['r-' + m.getId()] || m.getDate().getTime() < desde) return;
+      try { const r = leerRecibo(m.getFrom(), m.getSubject(), m.getPlainBody() || m.getBody(), m.getId(), m.getDate()); if (r) { r._t = m.getDate().getTime(); recibos.push(r); } } catch (err) {}
+    }));
+    recibos.sort((a, b) => a._t - b._t);
+    for (let i = recibos.length - 1; i >= 0; i--) delete recibos[i]._t;
+    const recUnicos = recibos.filter(r => { const k = recKey(r); if (recYa[k]) return false; recYa[k] = 1; return true; });
     GmailApp.search(q, 0, 50).forEach(th => th.getMessages().forEach(m => {
       if (ya['c-' + m.getId()] || m.getDate().getTime() < desde) return;
       try { const r = leerCorreoBanco(m.getFrom(), m.getSubject(), m.getPlainBody() || m.getBody(), m.getId()); if (r) lista.push(r); } catch (err) {}
     }));
+    const nuevosRec = pendAgregar(recUnicos);
+    if (nuevosRec.length && tgToken() && tgChat()) nuevosRec.forEach(p => {
+      tgEnviar('🧾 Llegó tu recibo de ' + p.o.replace('Recibo ', '') + ' (' + p.x + '): ' + soles(p.m) + ', vence el ' + fechaCorta(p.d) + '.\n\nLo registré como pago planificado en Servicios. Lo verás en tu app la próxima vez que la abras.');
+    });
     const nuevos = pendAgregar(lista);
     let sueltos = nuevos;
     if (nuevos.length && tgToken() && tgChat()) {
       const st = tgEstadoApp();
-      sueltos = nuevos.filter(p => !tgPreguntarCoincidencia(st, p));
+      sueltos = nuevos.filter(p => {
+        const rec = coincidencias(st, p).find(v => v.rc);
+        if (rec) {
+          const r = confirmarCoincidencia(p, rec.id);
+          if (r) { tgEnviar('✅ Pagaste tu recibo ' + r.desc + ' (' + soles(r.m) + '): vi la salida en el correo de tu banco (' + p.o + ') con el mismo monto. Ya lo resté de tu saldo.'); return false; }
+        }
+        return !tgPreguntarCoincidencia(st, p);
+      });
     }
     if (sueltos.length && tgToken() && tgChat()) {
       const nuevos = sueltos;
@@ -907,7 +976,7 @@ function revisarCorreos() {
       tgEnviar('🔔 ' + (nuevos.length > 1 ? 'Detecté ' + nuevos.length + ' salidas nuevas' : 'Detecté una salida nueva') + ':\n\n' + L.join('\n') + '\n\nReconócelas en la campana de tu app. No cuentan en tu saldo hasta que lo hagas.');
     }
     try { pendLimpiar(); } catch (err) {}
-    return nuevos;
+    return nuevos.concat(nuevosRec);
   } finally {
     try { lock.releaseLock(); } catch (x) {}
   }
@@ -925,7 +994,9 @@ function diaMs(d) { try { return aFecha(String(d)).getTime(); } catch (err) { re
 function coincidencias(st, p) {
   if (!st || !Array.isArray(st.mov) || !p || p.p) return [];
   const usd = p.mo === 'USD', m = Number(p.m), t0 = diaMs(p.d || tgHoy()), dd = v => Math.abs(diaMs(v.d) - t0);
-  return st.mov.filter(v => v && v.s === 'P' && v.t === p.t && !v.ab && Math.abs((usd ? (v.u !== undefined ? Number(v.u) : NaN) : Number(v.m)) - m) < 0.005)
+  // Solo lo de este mes y lo que quedó sin pagar de antes (nada de meses futuros). El sueldo no se empareja: lo registras tú.
+  const fin = String(p.d || tgHoy()).slice(0, 7) + '-31';
+  return st.mov.filter(v => v && v.s === 'P' && v.t === p.t && !v.ab && String(v.d) <= fin && !(p.t === 'I' && v.c === 'Sueldo') && Math.abs((usd ? (v.u !== undefined ? Number(v.u) : NaN) : Number(v.m)) - m) < 0.005)
     .sort((a, b) => dd(a) - dd(b)).slice(0, 3);
 }
 function planDesc(v) { return String(v.x || v.c || 'Planificado'); }
@@ -966,6 +1037,7 @@ function confirmarCoincidencia(pend, planId) {
   if (!v || v.s !== 'P') return null;
   if ((st.ack || []).map(String).indexOf(String(pend.id)) >= 0 || st.mov.some(x => x && x.src === pend.id)) return null;
   const ahora = Date.now(), fx = st.cfg && st.cfg.fx && Number(st.cfg.fx.r);
+  if (v.src && v.src !== pend.id) { st.ack = (st.ack || []).filter(x => x !== v.src); st.ack.push(v.src); }
   v.s = 'R'; v.pa = ahora; v.d = /^\d{4}-\d{2}-\d{2}$/.test(pend.d || '') ? pend.d : tgHoy(); v.src = pend.id;
   v.ac = /efectivo/i.test(pend.o || '') ? 'Efectivo' : 'Bancos';
   if (pend.mo === 'USD' && v.u !== undefined && fx) { v.r = fx; v.m = r2(Number(pend.m) * fx); }

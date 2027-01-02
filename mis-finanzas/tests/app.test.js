@@ -26,7 +26,7 @@ test.before(async () => {
 test.after(async () => { await browser.close(); server.close(); });
 
 async function open(opts = {}) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...(opts.device ? devices[opts.device] : {}) });
+  const ctx = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, reducedMotion: opts.motion ? 'no-preference' : 'reduce', ...(opts.device ? devices[opts.device] : {}) });
   const page = await ctx.newPage();
   if (opts.clock) { await page.clock.install(); await page.addInitScript(() => { window.GS_MAX_TEST = 2e9; }); } // con reloj simulado, los saltos de 15 min no son esperas reales de la red
   if (opts.init) await page.addInitScript(opts.init);
@@ -79,7 +79,22 @@ async function tick(page, ms) {
   await page.clock.runFor(ms);
   await new Promise(r => setTimeout(r, 400));
 }
+// Regla: ninguna cuenta puede quedar en negativo. Si un gasto de prueba no alcanza, antes se sube el saldo inicial de Bancos.
+// Movimientos (nuevo diseño): los días van cerrados y los botones salen al tocar el movimiento.
+async function fondear(page, f) {
+  await page.evaluate(f => { const a = st.cfg.acs; if (a && typeof a === 'object') a.Bancos = (+a.Bancos || 0) + f; else st.cfg.s0 = (+st.cfg.s0 || 0) + f; save(); render(); }, f);
+}
+async function movBtn(page, texto, a) {
+  await page.evaluate(() => { st.mov.forEach(x => { ui.dop[x.d] = true; }); render(); });
+  const w = page.locator('.m5w').filter({ has: page.locator('.m5i', { hasText: texto }) }).first();
+  if (!(await w.locator('[data-a="' + a + '"]').count())) await w.locator('.m5i').click();
+  return w.locator('[data-a="' + a + '"]').first();
+}
 async function addMovement(page, { tipo = 'G', monto, desc }) {
+  if (tipo === 'G') {
+    const falta = await page.evaluate(m => { try { return Math.max(0, m - saldoCta('Bancos')); } catch (e) { return -1; } }, Number(monto));
+    if (falta > 0) await fondear(page, Math.ceil(falta));
+  }
   await page.click('.tabs .plus');
   if (tipo === 'I') await page.click('.sh .seg button[data-v="I"]');
   await page.fill('#fm', String(monto));
@@ -231,6 +246,8 @@ test('"Borrar todos mis datos" deja la app vacía otra vez', async () => {
   const { ctx, page } = await open();
   await addMovement(page, { monto: '99', desc: 'Algo' });
   await page.click('.tabs button[data-v="mov"]');
+  assert.strictEqual(await page.locator('#app [data-a="reset"]').count(), 0, 'ya no está en Movimientos');
+  await page.click('.tabs button[data-v="mant"]');
   await page.click('[data-a="reset"]');
   await page.click('[data-a="reset"]');
   await page.click('.tabs button[data-v="home"]');
@@ -293,10 +310,10 @@ for (const device of ['iPhone 8', 'iPhone 13']) {
     const close = () => page.click('.ov', { position: { x: 5, y: 5 } });
     await page.click('.tabs .plus'); await fits('nuevo gasto');
     await page.fill('#fm', '100'); await page.click('.sh .seg button[data-a="rep"][data-v="M"]'); await fits('gasto mensual con resumen');
-    await page.click('.sh .chip[data-v="Deudas"]'); await fits('deuda en cuotas');
+    await page.click('.sh .chip[data-v="Deudas"]'); await page.fill('#fct', '12'); await fits('deuda en cuotas');
     await page.fill('#fx', 'Celular'); await page.click('.sh .pri[data-a="save"]');
     await page.click('.tabs button[data-v="mov"]');
-    await page.locator('[data-a="medit"]').first().click(); await fits('editar movimiento'); await close();
+    await (await movBtn(page, 'Celular', 'medit')).click(); await fits('editar movimiento'); await close();
     await page.click('.tabs button[data-v="debt"]');
     await page.locator('[data-a="dedit"]').first().click(); await fits('editar deuda'); await close();
     await page.click('.tabs button[data-v="home"]');
@@ -394,9 +411,11 @@ test('se sincroniza al instante al registrar y al pagar una cuota', async () => 
   await new Promise(r => setTimeout(r, 900));
   assert.strictEqual(posts.filter(p => p.action === 'sync').length, n0 + 1, 'registro');
   // Cuota planificada que vence hoy -> "Ya pagué"
+  await fondear(page, 100);
   await page.click('.tabs .plus');
   await page.fill('#fm', '80');
   await page.click('.sh .chip[data-v="Deudas"]');
+  await page.fill('#fct', '12');
   await page.fill('#fx', 'Celular');
   await page.click('.sh .pri[data-a="save"]');
   await new Promise(r => setTimeout(r, 900));
@@ -454,12 +473,16 @@ test('libre para gastar y análisis usan el saldo real, no lo planeado', async (
 
 test('los meses se listan del más reciente al más antiguo', async () => {
   const { ctx, page } = await open();
+  await fondear(page, 100);
   for (const [dia, desc] of [['2026-10-05', 'Viejo'], ['2026-12-20', 'Nuevo'], ['2026-11-10', 'Medio']]) {
     await page.click('.tabs .plus'); await page.fill('#fm', '5'); await page.fill('#fx', desc); await page.fill('#fd', dia);
     await page.click('.sh .pri[data-a="save"]');
   }
   await page.click('.tabs button[data-v="mov"]');
-  await page.click('[data-a="allm"]');
+  await page.click('[data-a="fso"]');
+  await page.click('.sh button:has-text("Todos los meses")');
+  if (await page.locator('.sh [data-a="fsx"]').count()) await page.locator('.sh [data-a="fsx"]').first().click();
+  await page.evaluate(() => { st.mov.forEach(x => { ui.dop[x.d] = true; }); render(); });
   const txt = await page.textContent('#app');
   assert.ok(txt.indexOf('Nuevo') < txt.indexOf('Medio') && txt.indexOf('Medio') < txt.indexOf('Viejo'));
   await ctx.close();
@@ -509,18 +532,33 @@ test('si la carga es rápida no aparece el indicador', async () => {
 async function setSaldo(page, v) { await page.click('[data-a="set"]'); await page.fill('[data-ac0="Bancos"]', v); await page.click('[data-a="savecfg"]'); }
 const hoyMas = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-test('libre para gastar usa solo el saldo real: un pago planificado no lo reduce', async () => {
+test('hoy puedes gastar: saldo real menos las deudas pendientes del mes, entre los días que quedan', async () => {
   const { ctx, page } = await open();
   await setSaldo(page, '1000');
   await page.click('.tabs .plus'); await page.fill('#fm', '750'); await page.click('.sh .chip[data-v="Deudas"]'); await page.fill('#fx', 'Ivan');
-  await page.click('.sh .seg button[data-a="dm"][data-v="U"]'); await page.fill('#fd', hoyMas(1)); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
+  await page.click('.sh .seg button[data-a="dm"][data-v="U"]'); await page.fill('#fd', hoy() + '-01'); await page.click('.sh .seg button[data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
   await page.click('.tabs button[data-v="home"]');
   const L = await page.evaluate(() => libre());
-  assert.strictEqual(L.free, 1000);
-  assert.ok(Math.abs(L.porDia - 1000 / L.left) < 0.01);
+  assert.strictEqual(L.deu, 750);
+  assert.strictEqual(L.free, 250);
+  assert.ok(Math.abs(L.porDia - 250 / L.left) < 0.01);
   const txt = await page.textContent('#app');
-  assert.match(txt, /Hoy puedes gastar.*S\/ 1,000\.00 libres/s);
-  assert.match(txt, /Tienes S\/ 750\.00 en pagos planificados este mes|^(?![\s\S]*comprometido)/);
+  assert.match(txt, /Hoy puedes gastar.*S\/ 1,000\.00 − S\/ 750\.00 de pagos pendientes = S\/ 250\.00 libres/s);
+  await ctx.close();
+});
+
+test('cuotas: el total de cuotas empieza vacío, es obligatorio y siempre parte de la cuota 1', async () => {
+  const { ctx, page } = await open();
+  await page.click('.tabs .plus'); await page.fill('#fm', '50'); await page.click('.sh .chip[data-v="Deudas"]'); await page.fill('#fx', 'Tablet');
+  assert.strictEqual(await page.inputValue('#fct'), '');
+  assert.strictEqual(await page.locator('#fc0').count(), 0, 'sin "Desde n°"');
+  await page.click('.sh .pri[data-a="save"]');
+  assert.match(await page.textContent('.sh #err'), /cuántas cuotas/);
+  await page.fill('#fct', '3');
+  assert.match(await page.textContent('.sh .sum'), /Se crearán 3 movimientos/);
+  await page.click('.sh .pri[data-a="save"]');
+  const x = await page.evaluate(() => st.mov.filter(v => /Tablet/.test(v.x)).map(v => v.x));
+  assert.deepStrictEqual(x, ['Tablet · cuota 1/3', 'Tablet · cuota 2/3', 'Tablet · cuota 3/3']);
   await ctx.close();
 });
 
@@ -561,7 +599,7 @@ test('"Borrar todos mis datos" sí vacía la hoja a propósito', async () => {
   await connect(page);
   await addMovement(page, { monto: '5', desc: 'x' });
   await new Promise(r => setTimeout(r, 900));
-  await page.click('.tabs button[data-v="mov"]');
+  await page.click('.tabs button[data-v="mant"]');
   await page.click('[data-a="reset"]'); await page.click('[data-a="reset"]');
   await new Promise(r => setTimeout(r, 900));
   const last = posts.filter(p => p.action === 'sync').pop();
@@ -598,6 +636,7 @@ const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(
 
 test('movimientos: dentro del mes, del día 1 al último', async () => {
   const { ctx, page } = await open();
+  await fondear(page, 100);
   const ym = hoy();
   for (const [dia, desc] of [[ym + '-15', 'Quince'], [ym + '-31'.replace(/-31$/, '-28'), 'Veintiocho'], [ym + '-10', 'Diez']]) {
     await page.click('.tabs .plus'); await page.fill('#fm', '10'); await page.fill('#fx', desc); await page.fill('#fd', dia);
@@ -605,10 +644,11 @@ test('movimientos: dentro del mes, del día 1 al último', async () => {
     await page.click('.sh .pri[data-a="save"]');
   }
   await page.click('.tabs button[data-v="mov"]');
+  await page.evaluate(() => { st.mov.forEach(x => { ui.dop[x.d] = true; }); render(); });
   let txt = await page.textContent('#app');
   assert.ok(txt.indexOf('Diez') < txt.indexOf('Quince') && txt.indexOf('Quince') < txt.indexOf('Veintiocho'), 'del día 1 al último');
   // Marcar uno como pagado no cambia el orden.
-  await page.locator('.item', { hasText: 'Diez' }).locator('[data-a="tog"]').click();
+  await (await movBtn(page, 'Diez', 'tog')).click();
   txt = await page.textContent('#app');
   assert.ok(txt.indexOf('Diez') < txt.indexOf('Quince'), 'pagar no cambia el orden');
   await ctx.close();
@@ -616,6 +656,7 @@ test('movimientos: dentro del mes, del día 1 al último', async () => {
 
 test('nuevo diseño: sin emojis, íconos de línea, filtros en una línea y meses con mayúscula', async () => {
   const { ctx, page, errors } = await open({ device: 'iPhone SE' });
+  await fondear(page, 100);
   await page.click('.tabs .plus'); await page.fill('#fm', '12'); await page.fill('#fx', 'Pan'); await page.click('.sh .pri[data-a="save"]');
   for (const tab of ['home', 'mov', 'debt', 'sav', 'plan', 'mant']) {
     await page.click('.tabs button[data-v="' + tab + '"]');
@@ -624,11 +665,12 @@ test('nuevo diseño: sin emojis, íconos de línea, filtros en una línea y mese
   }
   assert.strictEqual(await page.locator('.tabs svg.ic').count(), 7, 'barra con 6 íconos y el botón +');
   await page.click('.tabs button[data-v="mov"]');
-  const tops = (await page.$$eval('.chips.one .chip', b => b.map(x => Math.round(x.getBoundingClientRect().top)))).slice(0, 4);
-  assert.strictEqual(tops.length, 4); assert.strictEqual(new Set(tops).size, 1, 'los 4 filtros en una sola línea');
-  const h2 = await page.textContent('#app h2');
-  assert.match(h2, /^[A-ZÁÉÍÓÚ]/, 'el mes empieza con mayúscula: ' + h2);
-  assert.strictEqual(await page.locator('.item.due .dt').count() > 0, true, 'fecha grande a la izquierda');
+  // Movimientos: Todos/Planeados/Reales, la lupa y Filtros en una sola línea.
+  const mids = await page.$$eval('.m5bar .m5seg button, .m5bar .m5ic', b => b.map(x => { const r = x.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  assert.strictEqual(mids.length, 5); assert.ok(Math.max(...mids) - Math.min(...mids) <= 3, 'selector, lupa y filtros en una sola línea: ' + mids);
+  const mes = await page.evaluate(() => cap(ml(ui.mes)));
+  assert.match(mes, /^[A-ZÁÉÍÓÚ]/, 'el mes empieza con mayúscula: ' + mes);
+  assert.ok(await page.locator('.m5d .m5b').count() > 0, 'fecha grande a la izquierda de cada día');
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
@@ -648,16 +690,18 @@ test('ajustes: con presupuesto, Editar y Eliminar quedan en una sola fila', asyn
   await ctx.close();
 });
 
-test('movimientos: "Planeado · Marcar real", Editar y Eliminar en una sola fila', async () => {
+test('movimientos: al tocar un planeado salen Marcar real, Editar, Duplicar y Eliminar', async () => {
   for (const device of ['iPhone 8', 'iPhone 13']) {
     const { ctx, page, errors } = await open({ device });
     await page.click('.tabs .plus'); await page.fill('#fm', '2650'); await page.fill('#fx', 'Sueldo de Diciembre');
     await page.click('.sh [data-a="est"][data-v="P"]'); await page.click('.sh .pri[data-a="save"]');
     await page.click('.tabs button[data-v="mov"]');
-    const it = page.locator('.item', { hasText: 'Sueldo de Diciembre' });
-    assert.strictEqual((await it.locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
-    const ys = await Promise.all(['tog', 'medit', 'del'].map(a => it.locator('[data-a="' + a + '"]').boundingBox().then(b => Math.round(b.y + b.height / 2))));
-    assert.ok(Math.max(...ys) - Math.min(...ys) < 3, device + ': en una sola fila ' + ys);
+    assert.strictEqual(await page.locator('.m5bt').count(), 0, 'sin botones hasta tocar el movimiento');
+    const tog = await movBtn(page, 'Sueldo de Diciembre', 'tog');
+    assert.strictEqual((await tog.textContent()).trim(), 'Marcar real');
+    assert.match(await page.textContent('.m5w.op'), /Planeado[\s\S]*Marcar real[\s\S]*Editar[\s\S]*Duplicar[\s\S]*Eliminar/);
+    const sobra = await page.locator('.m5w.op').evaluate(el => el.scrollWidth - el.clientWidth);
+    assert.ok(sobra <= 0, device + ': los botones no se salen de la pantalla');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   }
@@ -733,14 +777,16 @@ test('escenario del calendario: lo planeado hasta esa fecha se ve pagado sin cam
   assert.match(deb, /Celular/, 'la deuda se mantiene');
   assert.match(deb, /Pagado S\/ 100\.00/, 'la cuota de diciembre se ve pagada');
   await page.click('.tabs button[data-v="mov"]');
-  const it = page.locator('.item', { hasText: 'Sueldo dic' });
-  assert.strictEqual((await it.locator('[data-a="tog"]').textContent()).trim(), 'Cobrado · escenario');
-  await it.locator('[data-a="tog"]').click();
+  await page.evaluate(() => { st.mov.forEach(x => { ui.dop[x.d] = true; }); render(); });
+  const it = page.locator('.m5w', { hasText: 'Sueldo dic' });
+  assert.match(await it.textContent(), /Cobrado · escenario/);
+  await it.locator('.m5i').click();
+  assert.strictEqual(await it.locator('[data-a="tog"]').count(), 0, 'en el escenario no se puede marcar');
   assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.s)), ['P', 'P', 'P'], 'tus datos siguen como planeados');
   await page.click('.top [data-a="cal"]'); await page.click('.sh [data-a="vdx"]');
   assert.strictEqual(await page.locator('.top .bell.on').count(), 0);
   assert.strictEqual(await page.locator('.sh').count(), 0);
-  assert.strictEqual((await page.locator('.item', { hasText: 'Sueldo dic' }).locator('[data-a="tog"]').textContent()).trim(), 'Planeado · Marcar real');
+  assert.match(await page.locator('.m5w', { hasText: 'Sueldo dic' }).textContent(), /Planeado/);
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
@@ -794,6 +840,7 @@ test('iPhone: las sincronizaciones normales no usan keepalive (con la redirecci�
   await page.exposeFunction('__ka', v => ka.push(v));
   await page.evaluate(() => { const f = window.fetch; window.__n = 0; window.fetch = (u, o) => { window.__n++; window.__ka(!!(o && o.keepalive)); return f(u, o); }; });
   await cerrarAvisos(page);
+  await fondear(page, 100);
   await page.click('.tabs .plus'); await page.fill('#fm', '12'); await page.fill('#fx', 'Pan'); await page.click('.sh .pri[data-a="save"]');
   await page.waitForFunction(() => window.__n >= 1 && gs.status === 'ok' && !gs.busy);
   assert.ok(ka.length >= 1, 'hubo envío');
@@ -886,14 +933,15 @@ function sheetConPend(pend) {
   sh.reply = b => { const r = r0(b); if (b.action === 'load' && r.ok) r.pend = sh.pend; return r; };
   return sh;
 }
-// En la campana, lo detectado va en las categorías "Por reconocer" e "Ingresos registrados" (se abren con un toque).
+// Lo detectado va en su propia cajita "Por reconocer", aparte de los avisos de la campana.
 async function abrirGruposPq(page) {
-  await page.waitForSelector('.sh.avs .avgh');
-  for (const k of ['pq', 'ing']) {
-    const g = page.locator('.sh.avs .avg:not(.open) > .avgh[data-v="' + k + '"]');
-    if (await g.count()) await g.click();
+  for (let i = 0; i < 5 && !(await page.locator('.sh.rqs').count()); i++) {
+    if (await page.locator('.sh.avs').count()) {
+      for (const g of await page.locator('.sh.avs .avg:not(.open) > .avgh').all()) await g.click();
+      await page.click('.sh.avs .pri');
+    } else await page.waitForTimeout(200);
   }
-  await page.waitForSelector('.sh .av.pq');
+  await page.waitForSelector('.sh.rqs .av.pq');
 }
 async function abrirConPend(key, pend = PEND, extra) {
   const sh = sheetConPend(pend);
@@ -906,12 +954,12 @@ async function abrirConPend(key, pend = PEND, extra) {
   return Object.assign(o, { sh });
 }
 
-test('por reconocer: la campana muestra el ingreso ya registrado y las salidas por reconocer; Inicio no', async () => {
+test('por reconocer: va en su propia cajita (no en la campana) con el ingreso registrado y las salidas; Inicio no', async () => {
   const { ctx, page, errors } = await abrirConPend('pq1');
-  const txt = await page.textContent('.sh');
+  const txt = await page.textContent('.sh.rqs');
+  assert.match(txt, /^Por reconocer/);
   assert.match(txt, /Registré un ingreso · Juan Prueba[\s\S]*S\/\s*50\.00 · Telegram · Yape · hoy 1:20 p\. m\.[\s\S]*Categoría: Otros ingresos · Ya cuenta en tu saldo[\s\S]*De acuerdo[\s\S]*Editar/);
-  assert.match(txt, /Por reconocer\s*2[\s\S]*No cuentan hasta que las reconozcas/);
-  assert.match(txt, /Ingresos registrados\s*1[\s\S]*Ya cuentan en tu saldo/);
+  assert.match(txt, /Tienes 2 salidas por reconocer/); assert.doesNotMatch(txt, /Las detecté en tus correos/);
   const items = await page.locator('.sh .av.pq:not(.ing)').allTextContents();
   assert.match(items[0], /Salida · Débito BCP · Okt Betano PE[\s\S]*S\/\s*10\.00 · hoy 2:27 p\. m\.[\s\S]*Categoría sugerida: Ocio[\s\S]*Reconocer[\s\S]*Editar[\s\S]*Descartar/);
   // Los tres botones de una salida van en una sola fila, también en pantallas de 320 px.
@@ -924,8 +972,19 @@ test('por reconocer: la campana muestra el ingreso ya registrado y las salidas p
     assert.ok(sobra <= 0, 'sin desbordar a ' + w + ' px');
   }
   assert.match(items[1], /Pase entre tus cuentas · Ana L Prueba T[\s\S]*no se cuenta como gasto[\s\S]*Ok[\s\S]*Sí es un gasto/);
-  assert.match(await page.textContent('.tbtn [data-a="av"] i'), /^[3-9]$/);
-  await cerrarAvisos(page);
+  assert.strictEqual(await page.textContent('.tbtn [data-a="av"] i'), '3', 'la campana cuenta lo que falta reconocer (sin pagos vencidos)');
+  await page.click('.sh.rqs .pri[data-a="rqx"]');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  // La campana ya no lista lo detectado: solo ofrece abrir la cajita.
+  await page.click('.tbtn [data-a="av"]');
+  assert.strictEqual(await page.locator('.sh.avs .av.pq').count(), 0);
+  // Abierta a mano: "Entendido" solo cierra, no abre la cajita.
+  await page.click('.sh.avs .pri');
+  assert.strictEqual(await page.locator('.sh').count(), 0, 'Entendido de la campana manual no abre Por reconocer');
+  await page.click('.tbtn [data-a="av"]');
+  await page.click('.sh.avs .rqgo');
+  assert.strictEqual(await page.locator('.sh.rqs .av.pq').count(), 3);
+  await page.click('.sh.rqs .pri[data-a="rqx"]');
   assert.match(await page.textContent('.hero .big'), /S\/\s*150\.00/, 'el ingreso ya cuenta (100 + 50); las salidas no');
   assert.strictEqual(await page.locator('.card.pqc, #app .pqh').count(), 0, 'Inicio no muestra la lista');
   const m = await page.evaluate(() => st.mov.find(v => v.src === 't-3'));
@@ -959,7 +1018,8 @@ test('por reconocer: Reconocer registra el gasto real, lo marca y no vuelve a ap
   await page.click('.sh [data-a="ingok"][data-v="t-3"]');
   await page.click('.sh [data-a="pqno"][data-v="c-2"]'); // pase propio: "Ok" sin confirmar
   assert.strictEqual(await page.locator('.sh .av.pq').count(), 0);
-  await cerrarAvisos(page);
+  assert.strictEqual(await page.locator('.sh.rqs').count(), 0, 'la cajita se cierra sola cuando no queda nada');
+  assert.strictEqual(await page.locator('.tbtn [data-a="av"] i').count(), 0, 'la campana queda en 0');
   assert.match(await page.textContent('.hero .big'), /S\/\s*140\.00/, '100 − 10 + 50 (el ingreso entró solo)');
   await page.waitForFunction(() => gs.status === 'ok' && !gs.busy && !gs.dirty, null, { timeout: 15000 });
   const guardado = JSON.parse(sh.db.state);
@@ -997,11 +1057,11 @@ test('por reconocer: descartar pide confirmación y Editar abre el formulario ll
 });
 
 test('por reconocer: usa la categoría que ya usaste para ese comercio y convierte dólares', async () => {
-  const extra = `localStorage.setItem('cf_app_v1', JSON.stringify({ cfg: { s0: 100, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 }));`;
+  const extra = `localStorage.setItem('cf_app_v1', JSON.stringify({ cfg: { s0: 500, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 }));`;
   const pend = [{ id: 'c-9', o: 'Transferencia Interbank', t: 'G', m: 85, mo: 'USD', d: HOYS, h: '19:20', x: 'Proveedor Prueba', c: '', p: false },
     { id: 'c-8', o: 'Yape', t: 'G', m: 12, mo: 'PEN', d: HOYS, h: '08:00', x: 'UBER TRIP', c: '', p: false }];
   const sh = sheetConPend(pend);
-  sh.db.ts = 1; sh.db.state = JSON.stringify({ cfg: { s0: 100, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 });
+  sh.db.ts = 1; sh.db.state = JSON.stringify({ cfg: { s0: 500, ok: true, fx: { r: 3.5, d: '2026-12-06' } }, mov: [{ id: 5, t: 'G', c: 'Transporte', d: '2026-12-01', m: 7, s: 'R', x: 'Uber viaje', n: 'Uber viaje' }], ts: 1 });
   const { ctx, page, errors } = await open({ init: GS_INIT('pq4', extra), reply: sh.reply, keepAvisos: true });
   await dismissAvisos(page);
   await abrirGruposPq(page);
@@ -1065,16 +1125,18 @@ async function abrirConPlan(key, pend, mov) {
   await abrirGruposPq(o.page);
   return Object.assign(o, { sh });
 }
+// Fechas dentro del mes actual: la coincidencia solo ofrece este mes y lo vencido.
+const YM = HOYS.slice(0, 7), DMY = d => d.slice(8) + '\/' + d.slice(5, 7) + '\/' + d.slice(0, 4);
 const PLANES = [
-  { id: 801, t: 'G', c: 'Servicios', d: '2027-01-15', m: 10, s: 'P', x: 'Cuota Celular', n: 'Cuota Celular' },
+  { id: 801, t: 'G', c: 'Servicios', d: YM + '-15', m: 10, s: 'P', x: 'Cuota Celular', n: 'Cuota Celular' },
   { id: 802, t: 'G', c: 'Deudas', d: '2026-11-15', m: 12, s: 'P', x: 'Otra cuota', n: 'Otra cuota' },
-  { id: 803, t: 'I', c: 'Freelance', d: '2027-02-01', m: 50, s: 'P', x: 'Pago web Juan', n: 'Pago web Juan' }
+  { id: 803, t: 'I', c: 'Freelance', d: YM + '-28', m: 50, s: 'P', x: 'Pago web Juan', n: 'Pago web Juan' }
 ];
 
 test('coincidencia: la campana pregunta si la salida es el pago planificado y "Sí" lo marca pagado', async () => {
   const { ctx, page, errors, sh } = await abrirConPlan('mt1', [PEND[0]], PLANES.map(x => Object.assign({}, x)));
   const it = await page.textContent('.sh .av.pq');
-  assert.match(it, /Salida · Débito BCP · Okt Betano PE[\s\S]*El monto que salió es igual a un gasto que tenías planificado\. ¿Es el mismo\?[\s\S]*Cuota Celular[\s\S]*Vence el 15\/01\/2027[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar/);
+  assert.match(it, new RegExp(String.raw`Salida · Débito BCP · Okt Betano PE[\s\S]*El monto que salió es igual a un gasto que tenías planificado\. ¿Es el mismo\?[\s\S]*Cuota Celular[\s\S]*Vence el @F[\s\S]*Sí, es ese pago[\s\S]*Es otro gasto[\s\S]*Editar[\s\S]*Descartar`.replace('@F', DMY(YM + '-15'))));
   assert.doesNotMatch(it, /Otra cuota/, 'solo con el monto exacto');
   for (const w of [320, 390]) {
     await page.setViewportSize({ width: w, height: 800 });
@@ -1110,7 +1172,7 @@ test('coincidencia: un ingreso con el monto de un cobro planificado espera confi
   const { ctx, page, errors } = await abrirConPlan('mt3', [PEND[2]], PLANES.map(x => Object.assign({}, x)));
   assert.strictEqual(await page.evaluate(() => st.mov.filter(x => x.src === 't-3').length), 0, 'no se registró solo');
   const it = await page.textContent('.sh .av.pq');
-  assert.match(it, /Ingreso · Telegram · Yape · Juan Prueba[\s\S]*Encontré este ingreso que coincide con un cobro que tenías planificado\. ¿Es el mismo\?[\s\S]*Pago web Juan[\s\S]*Para el 01\/02\/2027[\s\S]*Sí, es ese cobro[\s\S]*No, es otro ingreso/);
+  assert.match(it, new RegExp(String.raw`Ingreso · Telegram · Yape · Juan Prueba[\s\S]*Encontré este ingreso que coincide con un cobro que tenías planificado\. ¿Es el mismo\?[\s\S]*Pago web Juan[\s\S]*Para el @F[\s\S]*Sí, es ese cobro[\s\S]*No, es otro ingreso`.replace('@F', DMY(YM + '-28'))));
   await page.click('.sh [data-a="pqmt"][data-v="t-3|803"]');
   const v = await page.evaluate(() => st.mov.find(x => x.id === 803));
   assert.deepStrictEqual([v.s, v.d, v.src], ['R', HOYS, 't-3']);
@@ -1130,4 +1192,195 @@ test('coincidencia: "No, es otro ingreso" lo registra como ingreso nuevo; si ya 
   assert.strictEqual(await b.page.evaluate(() => st.mov.filter(x => x.src === 't-4').length), 1, 'con nm entra directo');
   assert.deepStrictEqual(errors.concat(b.errors), []);
   await b.ctx.close();
+});
+
+test('la campana cuenta solo los pagos ya vencidos y lo que falta reconocer', async () => {
+  const d = k => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const mov = [
+    { id: 1, t: 'G', c: 'Deudas', d: d(-3), m: 50, s: 'P', x: 'Cuota vencida' },
+    { id: 2, t: 'G', c: 'Servicios', d: d(-1), m: 30, s: 'P', x: 'Luz vencida' },
+    { id: 3, t: 'G', c: 'Deudas', d: d(0), m: 40, s: 'P', x: 'Vence hoy' },
+    { id: 4, t: 'G', c: 'Deudas', d: d(5), m: 40, s: 'P', x: 'Futura' },
+    { id: 5, t: 'G', c: 'Deudas', d: d(-2), m: 40, s: 'R', x: 'Ya pagada' },
+    { id: 7, t: 'G', c: 'Alimentación', d: d(-2), m: 25, s: 'P', x: 'Mercado planeado' },
+    { id: 6, t: 'I', c: 'Otros ingresos', d: d(-2), m: 90, s: 'P', x: 'Cobro atrasado' }];
+  const { ctx, page, errors } = await abrirConPlan('bell1', [PEND[0]], mov);
+  assert.strictEqual(await page.textContent('.tbtn [data-a="av"] i'), '3', '2 pagos vencidos + 1 salida por reconocer');
+  await page.click('.sh.rqs [data-a="pqok"]');
+  assert.strictEqual(await page.textContent('.tbtn [data-a="av"] i'), '2');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('al cerrar la campana, la sincronización termina y solo se abre la cajita "Por reconocer" (los avisos no vuelven)', async () => {
+  const sh = sheetConPend(PEND.slice(0, 2));
+  const ay = new Date(Date.now() - 864e5), D = ay.getFullYear() + '-' + String(ay.getMonth() + 1).padStart(2, '0') + '-' + String(ay.getDate()).padStart(2, '0');
+  const est = JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [{ id: 1, t: 'G', c: 'Servicios', d: D, m: 30, s: 'P', x: 'Luz' }], ts: 1 });
+  sh.db.ts = 1; sh.db.state = est;
+  const { ctx, page, errors } = await open({ init: GS_INIT('rq1', `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`), reply: sh.reply, keepAvisos: true });
+  await page.waitForSelector('.sh.avs');
+  assert.strictEqual(await page.locator('.sh.avs .av.pq').count(), 0, 'la campana no lista lo detectado');
+  await cerrarAvisos(page);
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy, null, { timeout: 10000 });
+  await page.waitForSelector('.sh.rqs .av.pq');
+  assert.strictEqual(await page.locator('.sh.avs').count(), 0, 'los avisos no vuelven a aparecer');
+  assert.strictEqual(await page.locator('.sh.rqs .av.pq').count(), 2);
+  await page.click('.sh.rqs .pri[data-a="rqx"]');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('campana abierta a mano: "Entendido" sale activo sin abrir cada categoría (solo al entrar se pide)', async () => {
+  const ay = new Date(Date.now() - 864e5), D = ay.getFullYear() + '-' + String(ay.getMonth() + 1).padStart(2, '0') + '-' + String(ay.getDate()).padStart(2, '0');
+  const sh = sheetConPend([]);
+  const est = JSON.stringify({ cfg: { s0: 100, ok: true }, mov: [{ id: 1, t: 'G', c: 'Servicios', d: D, m: 30, s: 'P', x: 'Luz' }], ts: 1 });
+  sh.db.ts = 1; sh.db.state = est;
+  const { ctx, page, errors } = await open({ init: GS_INIT('av1', `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`), reply: sh.reply, keepAvisos: true });
+  await page.waitForSelector('.sh.avs');
+  assert.ok(await page.locator('.sh.avs .pri').isDisabled(), 'al entrar hay que abrir cada categoría');
+  await cerrarAvisos(page);
+  await page.waitForFunction(() => gs.status === 'ok' && !gs.busy, null, { timeout: 10000 });
+  await page.click('.tbtn [data-a="av"]');
+  assert.ok(await page.locator('.sh.avs .pri').isEnabled(), 'abierta a mano: Entendido activo');
+  await page.click('.sh.avs .pri');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('recibo de Claro: entra solo como planeado y, al salir el monto exacto, se marca pagado sin preguntar', async () => {
+  const d = k => { const x = new Date(); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const sh = sheetConPend([{ id: 'r-1', o: 'Recibo Claro', t: 'G', m: 66.04, mo: 'PEN', d: d(4), h: '', x: 'Línea 071', c: 'Servicios', p: false }]);
+  const est = JSON.stringify({ cfg: { s0: 500, ok: true }, mov: [], ts: 1 });
+  sh.db.ts = 1; sh.db.state = est;
+  const { ctx, page, errors } = await open({ init: GS_INIT('rc1', `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`), reply: sh.reply, keepAvisos: true });
+  await page.waitForFunction(() => st.mov.some(v => v.src === 'r-1'), null, { timeout: 10000 });
+  const r = await page.evaluate(() => st.mov.find(v => v.src === 'r-1'));
+  assert.deepStrictEqual([r.t, r.c, r.x, r.m, r.s], ['G', 'Servicios', 'Línea 071', 66.04, 'P'], 'planeado, aún no cuenta');
+  assert.strictEqual(await page.evaluate(() => pqList().length), 0, 'el recibo no queda por reconocer');
+  sh.pend.push({ id: 'c-50', o: 'Débito BCP', t: 'G', m: 66.04, mo: 'PEN', d: d(0), h: '10:00', x: 'PAGO CLARO', c: '', p: false });
+  await page.evaluate(() => gsRun());
+  await page.waitForFunction(() => st.mov.find(v => v.src === 'r-1' || (v.x === 'Línea 071' && v.s === 'R')) && st.mov.find(v => v.x === 'Línea 071').s === 'R', null, { timeout: 10000 });
+  assert.strictEqual(await page.evaluate(() => st.mov.filter(v => v.x === 'Línea 071').length), 1, 'no se duplica');
+  assert.strictEqual(await page.evaluate(() => saldoCta('Bancos')), 433.96, '500 − 66.04');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('ninguna cuenta queda en negativo: un gasto mayor al saldo no se guarda y avisa', async () => {
+  const { ctx, page, errors } = await open();
+  await fondear(page, 50);
+  await page.click('.tabs .plus'); await page.fill('#fm', '80'); await page.fill('#fx', 'Muy caro');
+  await page.click('.sh .pri[data-a="save"]');
+  assert.match(await page.textContent('body'), /No alcanza: Bancos quedaría en -S\/\s*30\.00/);
+  assert.strictEqual(await page.evaluate(() => st.mov.filter(v => v.x === 'Muy caro').length), 0);
+  assert.strictEqual(await page.evaluate(() => saldoCta('Bancos')), 50);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('deudas sin persona: una sola ventana "¿A quién le pagas estas deudas?"; vacío = suelta', async () => {
+  const est = JSON.stringify({ cfg: { s0: 500, ok: true }, mov: [
+    { id: 1, g: 1, n: 'Tarjeta', t: 'G', c: 'Deudas', x: 'Tarjeta · cuota 1/2', d: '2099-01-10', m: 100, s: 'P' },
+    { id: 2, g: 1, n: 'Tarjeta', t: 'G', c: 'Deudas', x: 'Tarjeta · cuota 2/2', d: '2099-02-10', m: 100, s: 'P' },
+    { id: 3, n: 'Préstamo', t: 'G', c: 'Deudas', x: 'Préstamo', d: '2099-01-20', m: 300, s: 'P' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`, keepAvisos: true });
+  for (let i = 0; i < 5 && !(await page.locator('.sh.peqs').count()); i++) { if (await page.locator('.sh.avs').count()) await cerrarAvisos(page); else await page.waitForTimeout(200); }
+  assert.match(await page.textContent('.sh.peqs h3'), /¿A quién le pagas estas deudas\?/);
+  assert.strictEqual(await page.locator('.sh.peqs input[data-k]').count(), 2, 'las dos deudas en la misma ventana');
+  await page.locator('.sh.peqs input[data-k]').first().fill('BCP');
+  await page.click('.sh.peqs [data-a="peqok"]');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  const r = await page.evaluate(() => st.mov.map(v => [v.id, v.pe || '', v.pe0 || 0]));
+  assert.deepStrictEqual(r, [[1, 'BCP', 0], [2, 'BCP', 0], [3, '', 1]]);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('deudas que parecen de la misma persona: un solo campo para todas; Pagos > Por persona las agrupa plegadas con barra', async () => {
+  const YM0 = HOYS.slice(0, 7);
+  const est = JSON.stringify({ cfg: { s0: 2000, ok: true }, mov: [
+    { id: 1, n: 'Préstamo de mamá', t: 'G', c: 'Deudas', x: 'Préstamo de mamá', d: YM0 + '-10', m: 200, s: 'P' },
+    { id: 2, g: 9, n: 'Celular de mamá', t: 'G', c: 'Deudas', x: 'Celular de mamá · cuota 1/2', d: YM0 + '-02', m: 150, s: 'R' },
+    { id: 4, g: 9, n: 'Celular de mamá', t: 'G', c: 'Deudas', x: 'Celular de mamá · cuota 2/2', d: YM0 + '-12', m: 150, s: 'P' },
+    { id: 3, n: 'Tarjeta', t: 'G', c: 'Deudas', x: 'Tarjeta', d: YM0 + '-20', m: 300, s: 'P' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`, keepAvisos: true });
+  for (let i = 0; i < 5 && !(await page.locator('.sh.peqs').count()); i++) { if (await page.locator('.sh.avs').count()) await cerrarAvisos(page); else await page.waitForTimeout(200); }
+  assert.match(await page.textContent('.peqg'), /Estas 2 deudas parecen de la misma persona/);
+  assert.strictEqual(await page.locator('.sh.peqs input[data-k]').count(), 2, 'un campo para las 2 de mamá y otro para Tarjeta');
+  await page.fill('.peqg input', 'Mamá');
+  await page.click('.sh.peqs [data-a="peqok"]');
+  assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.pe || '')), ['Mamá', 'Mamá', 'Mamá', '']);
+  await page.click('.tabs button[data-v="mov"]');
+  assert.strictEqual(await page.locator('.m5g').count(), 0, 'Movimientos no agrupa por persona');
+  await page.click('.tabs button[data-v="debt"]');
+  await page.click('[data-a="pgt"][data-v="P"]');
+  assert.strictEqual(await page.locator('.m5g').count(), 1);
+  const t = await page.textContent('.m5g');
+  assert.match(t, /Mamá/); assert.match(t, /Pagado S\/ 150\.00 de S\/ 500\.00 · Falta S\/ 350\.00/);
+  assert.strictEqual(await page.locator('.m5g .m5i').count(), 0, 'plegado al inicio');
+  await page.click('.m5gh');
+  assert.strictEqual(await page.locator('.m5g .m5i').count(), 3);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('"Son personas distintas" separa el grupo en un campo por deuda', async () => {
+  const est = JSON.stringify({ cfg: { s0: 500, ok: true }, mov: [
+    { id: 1, n: 'Préstamo Rosa', t: 'G', c: 'Deudas', x: 'Préstamo Rosa', d: '2099-01-10', m: 50, s: 'P' },
+    { id: 2, n: 'Rosa pensión', t: 'G', c: 'Deudas', x: 'Rosa pensión', d: '2099-01-12', m: 60, s: 'P' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`, keepAvisos: true });
+  for (let i = 0; i < 5 && !(await page.locator('.sh.peqs').count()); i++) { if (await page.locator('.sh.avs').count()) await cerrarAvisos(page); else await page.waitForTimeout(200); }
+  assert.strictEqual(await page.locator('.sh.peqs input[data-k]').count(), 1);
+  await page.click('[data-a="peqsep"]');
+  assert.strictEqual(await page.locator('.sh.peqs input[data-k]').count(), 2);
+  assert.strictEqual(await page.locator('.peqg').count(), 0);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('animaciones: el saldo cuenta hasta su nuevo valor y termina exacto; con «reducir movimiento» no se anima', async () => {
+  const est = JSON.stringify({ cfg: { s0: 1000, ok: true }, mov: [{ id: 1, n: 'Luz', t: 'G', c: 'Servicios', x: 'Luz', d: HOYS, m: 100, s: 'P' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`, motion: true });
+  await page.evaluate(() => { ui.av = false; ui.rq = false; ui.peq = null; render() });
+  await page.waitForTimeout(2200);
+  assert.strictEqual(await page.textContent('.hero .big'), 'S/ 1,000.00');
+  await page.evaluate(() => act('tog', '1'));
+  await page.waitForTimeout(120);
+  assert.ok(await page.locator('.hero .big.anx-dn').count(), 'el saldo se anima al bajar');
+  await page.waitForTimeout(2000);
+  assert.strictEqual(await page.textContent('.hero .big'), 'S/ 900.00');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+  const b = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});` });
+  await b.page.evaluate(() => { ui.av = false; ui.rq = false; ui.peq = null; act('tog', '1') });
+  assert.strictEqual(await b.page.locator('.anx-num').count(), 0);
+  assert.strictEqual(await b.page.textContent('.hero .big'), 'S/ 900.00');
+  await b.ctx.close();
+});
+
+test('Por persona: asignar deudas ya creadas a una persona (sin crear pagos nuevos)', async () => {
+  const est = JSON.stringify({ cfg: { s0: 1000, ok: true }, mov: [
+    { id: 1, g: 5, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 1/2', d: '2099-01-10', m: 100, s: 'P', pe0: 1 },
+    { id: 2, g: 5, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 2/2', d: '2099-02-10', m: 100, s: 'P', pe0: 1 },
+    { id: 3, n: 'Préstamo', t: 'G', c: 'Deudas', x: 'Préstamo', d: '2099-01-20', m: 300, s: 'P', pe0: 1 }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});` });
+  await page.evaluate(() => { ui.av = false; ui.rq = false; ui.peq = null; ui.tab = 'debt'; ui.pg = 'P'; render() });
+  await page.click('[data-a="pasg"]');
+  assert.strictEqual(await page.locator('.sh.pasgs input[data-k]').count(), 2);
+  const n0 = await page.evaluate(() => st.mov.length);
+  await page.click('.sh.pasgs [data-a="pasgok"]');
+  assert.match(await page.textContent('#err'), /persona/);
+  await page.fill('#pasgp', 'Mamá');
+  await page.click('.sh.pasgs [data-a="pasgok"]');
+  assert.match(await page.textContent('#err'), /al menos una deuda/);
+  await page.locator('.pasgr:has-text("Celular") input').check();
+  await page.click('.sh.pasgs [data-a="pasgok"]');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.pe || '')), ['Mamá', 'Mamá', '']);
+  assert.strictEqual(await page.evaluate(() => st.mov.length), n0, 'no crea movimientos');
+  assert.match(await page.textContent('.m5g'), /Mamá/);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
 });
