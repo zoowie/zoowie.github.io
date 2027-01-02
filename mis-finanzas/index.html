@@ -474,12 +474,12 @@ h2 .lnk{font-size:13px;font-weight:600;color:var(--ac);text-decoration:none;padd
 <style>
 /* Animaciones y transiciones (aprobadas 1 ene 2027). Se apagan con «reducir movimiento». */
 @media (prefers-reduced-motion:no-preference){
-#app.anx-tab>*:not(.tabs){animation:anxUp .61s cubic-bezier(.2,.8,.2,1) both}
-#app.anx-tab>*:nth-child(2){animation-delay:.03s}#app.anx-tab>*:nth-child(3){animation-delay:.06s}#app.anx-tab>*:nth-child(4){animation-delay:.09s}#app.anx-tab>*:nth-child(5){animation-delay:.19s}#app.anx-tab>*:nth-child(n+6){animation-delay:.24s}
+#app.anx-tab>*:not(.tabs):not(.top):not(#gsbar):not(.ov):not(.sh){animation:anxTabIn .5s cubic-bezier(.22,1,.36,1) both}#app.anx-tab.izq>*:not(.tabs):not(.top):not(#gsbar):not(.ov):not(.sh){animation-name:anxTabInL}
+@keyframes anxTabIn{from{opacity:0;transform:translateX(42px)}to{opacity:1;transform:none}}@keyframes anxTabInL{from{opacity:0;transform:translateX(-42px)}to{opacity:1;transform:none}}
 @keyframes anxUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 .sh.anx-in{animation:anxSheet .67s cubic-bezier(.16,1,.3,1) both}.ov.anx-in{animation:anxFade .48s ease both}
 @keyframes anxSheet{from{transform:translateY(100%)}to{transform:none}}@keyframes anxFade{from{opacity:0}to{opacity:1}}
-.anx-num{display:inline-block;transition:color .48s}.anx-up{animation:anxUpC 1.76s ease}.anx-dn{animation:anxDnC 1.76s ease}
+.anx-num{transition:color .48s}.anx-up{animation:anxUpC 1.76s ease}.anx-dn{animation:anxDnC 1.76s ease}
 @keyframes anxUpC{0%,60%{color:#16a34a;transform:scale(1.06)}100%{transform:none}}@keyframes anxDnC{0%,60%{color:#e5484d;transform:scale(1.06)}100%{transform:none}}
 .hero .big.anx-dn,.hero .big.anx-up{animation:none}.hero .big.anx-dn2{animation:anxShake .80s ease}@keyframes anxShake{0%{transform:none}30%{transform:translateY(3px)}60%{transform:translateY(-2px)}100%{transform:none}}
 .bar i{transition:width 1.44s cubic-bezier(.2,.8,.2,1)}
@@ -487,16 +487,27 @@ h2 .lnk{font-size:13px;font-weight:600;color:var(--ac);text-decoration:none;padd
 .m5w.anx-paid .m5k{animation:anxPaidK 1.12s cubic-bezier(.2,1.6,.4,1) both}.m5w.anx-paid .m5tg{animation:anxStamp .96s .24s cubic-bezier(.2,1.6,.4,1) both}
 .m5w.anx-paid{animation:anxPaidBg 2.56s ease}@keyframes anxPaidBg{0%,40%{background:#e9f8ee}100%{background:transparent}}
 @keyframes anxPaidK{0%{transform:scale(.6) rotate(-20deg)}100%{transform:none}}@keyframes anxStamp{0%{transform:scale(2.2) rotate(-12deg);opacity:0}100%{transform:none;opacity:1}}
-.card.m5c.anx-open{animation:anxOpen .56s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}@keyframes anxOpen{from{opacity:0;transform:scaleY(.85)}to{opacity:1;transform:none}}
+.card.m5c.anx-open{overflow:hidden;transition:height .5s cubic-bezier(.22,1,.36,1),padding .5s}.card.m5c.anx-open .m5w{animation:anxRow .45s cubic-bezier(.22,1,.36,1) both}.card.m5c.anx-open .m5w:nth-child(2){animation-delay:.07s}.card.m5c.anx-open .m5w:nth-child(3){animation-delay:.14s}.card.m5c.anx-open .m5w:nth-child(n+4){animation-delay:.2s}@keyframes anxRow{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}.card.m5c.anx-close{overflow:hidden;transition:height .32s cubic-bezier(.4,0,.2,1),opacity .32s;opacity:.2}.m5ch{transition:transform .3s}@keyframes anxOpen{from{opacity:0;transform:scaleY(.85)}to{opacity:1;transform:none}}
 .m5w.op .m5bt{animation:anxUp .40s ease both}
 .bell i.anx-pop{animation:anxPop .96s cubic-bezier(.2,1.8,.4,1)}@keyframes anxPop{0%{transform:scale(.4)}100%{transform:none}}
 #tip{animation:anxToast .72s cubic-bezier(.16,1,.3,1) both}@keyframes anxToast{from{opacity:0;transform:translate(-50%,24px) scale(.96)}to{opacity:1}}
-button:active,.acc:active,.m5i:active,.m5d:active{transform:scale(.97);transition:transform .08s}
+
 .tabs button b{transition:transform .40s}.tabs button.on b{animation:anxTab .64s cubic-bezier(.2,1.6,.4,1)}@keyframes anxTab{0%{transform:translateY(4px) scale(.85)}100%{transform:none}}
 .anx-conf{position:fixed;pointer-events:none;z-index:99;width:8px;height:12px;border-radius:2px;animation:anxConf 1.92s cubic-bezier(.2,.7,.4,1) forwards}
 @keyframes anxConf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
-.anx-ring{position:fixed;pointer-events:none;z-index:98;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(47,84,235,.28);animation:anxRing .96s ease-out forwards}@keyframes anxRing{from{transform:scale(.3);opacity:1}to{transform:scale(1.5);opacity:0}}
+
 }
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .m5seg{background:var(--raised)}:root:not([data-theme="light"]) .m5seg button{color:var(--tx2)}:root:not([data-theme="light"]) .m5seg button.on{background:var(--card);color:var(--tx);box-shadow:0 0 0 1px var(--line)}
+:root:not([data-theme="light"]) .m5b,:root:not([data-theme="light"]) .m5d.cl .m5b,:root:not([data-theme="light"]) .m5d:not(.cl) .m5b{background:var(--raised);color:var(--tx)}:root:not([data-theme="light"]) .m5b small{color:var(--mut)}
+:root:not([data-theme="light"]) .m5d:not(.cl)+.card.m5c{border-top-color:var(--line)}:root:not([data-theme="light"]) .m5i{border-bottom-color:var(--line)}:root:not([data-theme="light"]) .m5w.op{background:var(--raised)}
+:root:not([data-theme="light"]) .m5k{background-color:color-mix(in srgb,currentColor 20%,transparent)!important}:root:not([data-theme="light"]) .m5i.p .m5k{background:transparent!important;color:var(--mut)!important;outline-color:#4a5270}
+:root:not([data-theme="light"]) .m5tg.r{background:#173a26;color:#4cc38a}:root:not([data-theme="light"]) .m5tg.p{background:var(--raised);color:var(--tx2)}:root:not([data-theme="light"]) .m5w.op .m5tg.p{background:var(--card)}:root:not([data-theme="light"]) .m5tg.e{background:#3a2a10;color:#f0b33c}
+:root:not([data-theme="light"]) .m5bt button{background:var(--card);color:var(--tx)}:root:not([data-theme="light"]) .m5bt button.pr{background:#2f54eb;color:#fff}:root:not([data-theme="light"]) .m5bt button.dl{background:#3a1c1f;color:#ff8a8d}:root:not([data-theme="light"]) .m5bt button.lk{background:none;color:var(--mut)}
+:root:not([data-theme="light"]) .m5dots i.p{background:#4a5270}:root:not([data-theme="light"]) .m5ic{color:var(--ac)}
+:root:not([data-theme="light"]) .peqg{background:var(--acs);border-color:rgba(131,153,255,.25)}:root:not([data-theme="light"]) .peqt,:root:not([data-theme="light"]) .peqs2,:root:not([data-theme="light"]) .peqg .lnk{color:var(--ac)}:root:not([data-theme="light"]) .peqr{border-bottom-color:var(--line)}
+:root:not([data-theme="light"]) .m5gh .m5k{background:var(--acs)!important;color:var(--ac)!important}:root:not([data-theme="light"]) .m5g .m5gl{border-top-color:var(--line)}
+:root:not([data-theme="light"]) .m5w.anx-new{animation-name:anxNewD}:root:not([data-theme="light"]) .m5w.anx-paid{animation-name:anxPaidBgD}}
+@keyframes anxNewD{0%{opacity:0;transform:translateX(-24px);background:#1c2547}40%{opacity:1;transform:none;background:#1c2547}100%{background:transparent}}@keyframes anxPaidBgD{0%,40%{background:#173a26}100%{background:transparent}}
 </style>
 </head>
 <body>
@@ -1669,16 +1680,16 @@ function snap(){const N={},B={};NUMS.split(',').forEach(sel=>document.querySelec
   document.querySelectorAll('#app .bar i').forEach((el,i)=>B[ui.tab+'|'+lab(el)+'|'+idx(el,'.bar i')]=el.style.width);return {N,B}}
 const fmt=(v,tpl)=>{const neg=tpl.trim().startsWith('−')||tpl.trim().startsWith('-'),plus=tpl.trim().startsWith('+'),s=Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return (neg?'−':plus?'+':'')+(tpl.includes('S/')?'S/ ':'')+s};
 function count(el,a,b,dur){const tpl=el.textContent,t0=performance.now();el.classList.add('anx-num',b<a?'anx-dn':'anx-up');
-  const step=t=>{const k=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-k,3);el.textContent=fmt(a+(b-a)*e,tpl);if(k<1)requestAnimationFrame(step);else el.textContent=tpl};requestAnimationFrame(step)}
+  const step=t=>{const k=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-k,3);el.textContent=fmt(a+(b-a)*e,tpl);if(k<1)requestAnimationFrame(step);else{el.textContent=tpl;setTimeout(()=>el.classList.remove('anx-num','anx-up','anx-dn'),400)}};requestAnimationFrame(step)}
 function confetti(x,y){const C=['#2f54eb','#16a34a','#f5b82e','#e5484d','#0f9d8a'];for(let i=0;i<26;i++){const d=document.createElement('i');d.className='anx-conf';d.style.left=x+'px';d.style.top=y+'px';d.style.background=C[i%5];
   d.style.setProperty('--x',(Math.random()*240-120)+'px');d.style.setProperty('--y',(Math.random()*-220-40)+'px');d.style.setProperty('--r',(Math.random()*720-360)+'deg');document.body.appendChild(d);setTimeout(()=>d.remove(),2000)}}
 window.anxConfetti=confetti;
-document.addEventListener('pointerdown',e=>{const r=document.createElement('i');r.className='anx-ring';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';document.body.appendChild(r);setTimeout(()=>r.remove(),1000)},true);
+
 const R0=render;
 render=function(){const before=snap(),S={};st.mov.forEach(v=>S[v.id]=v.s);const sh=(document.querySelector('.sh')||{}).className||'';
   const r=R0.apply(this,arguments);
   try{const app=document.getElementById('app');
-    if(prevTab!==null&&prevTab!==ui.tab){app.classList.remove('anx-tab');void app.offsetWidth;app.classList.add('anx-tab');setTimeout(()=>app.classList.remove('anx-tab'),1100)}
+    if(prevTab!==null&&prevTab!==ui.tab){const O=['home','mov','debt','sav','plan','mant'];app.classList.remove('anx-tab','izq');void app.offsetWidth;app.classList.add('anx-tab');if(O.indexOf(ui.tab)<O.indexOf(prevTab))app.classList.add('izq');clearTimeout(window.anxT);window.anxT=setTimeout(()=>app.classList.remove('anx-tab','izq'),600)}
     Object.assign(prevNums,before.N);Object.assign(prevBars,before.B);
     NUMS.split(',').forEach(sel=>document.querySelectorAll('#app '+sel).forEach((el,i)=>{const k=key(el,i,sel),v=parse(el.textContent);if(v===null)return;
       const o=first&&ui.tab==='home'&&el.matches('.hero .big,.acc b,.today .mid')?0:prevNums[k];if(o!==undefined&&Math.abs(o-v)>.004)count(el,o,v,first?1700:1400);prevNums[k]=v}));
@@ -1689,10 +1700,14 @@ render=function(){const before=snap(),S={};st.mov.forEach(v=>S[v.id]=v.s);const 
       if(paidDebt&&ui.tab==='debt')setTimeout(()=>confetti(innerWidth/2,innerHeight*.45),600)}
     const nsh=document.querySelector('.sh');if(nsh&&nsh.className!==sh){nsh.classList.add('anx-in');const ov=document.querySelector('.ov');if(ov)ov.classList.add('anx-in')}
     const bd=document.querySelector('.bell i');if(bd){if(prevBadge!==null&&bd.textContent!==prevBadge)bd.classList.add('anx-pop');prevBadge=bd.textContent}
-    const op=new Set([...document.querySelectorAll('#app .dayh[aria-expanded="true"]')].map(e=>e.dataset.v));op.forEach(d=>{if(!prevOpen.has(d)&&!first&&prevTab===ui.tab){const c=document.querySelector(`#app .dayh[data-v="${d}"]+.m5c`);if(c)c.classList.add('anx-open')}});prevOpen=op;
+    const op=new Set([...document.querySelectorAll('#app .dayh[aria-expanded="true"]')].map(e=>e.dataset.v));op.forEach(d=>{if(!prevOpen.has(d)&&!first&&prevTab===ui.tab){const c=document.querySelector(`#app .dayh[data-v="${d}"]+.m5c`);if(c){const h=c.scrollHeight;c.classList.add('anx-open');c.style.height='0px';void c.offsetHeight;c.style.height=h+'px';setTimeout(()=>{c.style.height='';c.classList.remove('anx-open')},650)}}});prevOpen=op;
   }catch(e){console.error(e)}
   prevS=S;Object.keys(S).length;st.mov.forEach(v=>prevS[v.id]=v.s);prevTab=ui.tab;first=false;return r};
-window.render=render;render();window.anxReplay=()=>{first=true;prevNums={};prevBars={};render()};
+window.render=render;
+const A0=act;act=function(a,v){if(a==='dtog'){const hd=document.querySelector(`#app .dayh[data-v="${v}"][aria-expanded="true"]`),c=hd&&hd.nextElementSibling;
+    if(c&&c.classList.contains('m5c')&&!c.hidden){c.style.height=c.offsetHeight+'px';c.classList.add('anx-close');void c.offsetHeight;c.style.height='0px';c.style.paddingTop=c.style.paddingBottom='0px';setTimeout(()=>A0.call(this,a,v),300);return}}
+  return A0.apply(this,arguments)};window.act=act;
+render();window.anxReplay=()=>{first=true;prevNums={};prevBars={};render()};
 })();
 </script>
 </body>
