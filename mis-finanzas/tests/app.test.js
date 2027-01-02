@@ -1297,3 +1297,42 @@ test('deudas sin persona: una sola ventana "¿A quién le pagas estas deudas?"; 
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
+
+test('deudas que parecen de la misma persona: un solo campo para todas; Movimientos las agrupa plegadas con barra', async () => {
+  const YM0 = HOYS.slice(0, 7);
+  const est = JSON.stringify({ cfg: { s0: 2000, ok: true }, mov: [
+    { id: 1, n: 'Préstamo de mamá', t: 'G', c: 'Deudas', x: 'Préstamo de mamá', d: YM0 + '-10', m: 200, s: 'P' },
+    { id: 2, g: 9, n: 'Celular de mamá', t: 'G', c: 'Deudas', x: 'Celular de mamá · cuota 1/2', d: YM0 + '-02', m: 150, s: 'R' },
+    { id: 4, g: 9, n: 'Celular de mamá', t: 'G', c: 'Deudas', x: 'Celular de mamá · cuota 2/2', d: YM0 + '-12', m: 150, s: 'P' },
+    { id: 3, n: 'Tarjeta', t: 'G', c: 'Deudas', x: 'Tarjeta', d: YM0 + '-20', m: 300, s: 'P' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`, keepAvisos: true });
+  for (let i = 0; i < 5 && !(await page.locator('.sh.peqs').count()); i++) { if (await page.locator('.sh.avs').count()) await cerrarAvisos(page); else await page.waitForTimeout(200); }
+  assert.match(await page.textContent('.peqg'), /Estas 2 deudas parecen de la misma persona/);
+  assert.strictEqual(await page.locator('.sh.peqs input[data-k]').count(), 2, 'un campo para las 2 de mamá y otro para Tarjeta');
+  await page.fill('.peqg input', 'Mamá');
+  await page.click('.sh.peqs [data-a="peqok"]');
+  assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.pe || '')), ['Mamá', 'Mamá', 'Mamá', '']);
+  await page.click('.tabs button[data-v="mov"]');
+  assert.strictEqual(await page.locator('.m5g').count(), 1);
+  const t = await page.textContent('.m5g');
+  assert.match(t, /Mamá/); assert.match(t, /Pagado S\/ 150\.00 · Falta S\/ 350\.00/);
+  assert.strictEqual(await page.locator('.m5g .m5i').count(), 0, 'plegado al inicio');
+  await page.click('.m5gh');
+  assert.strictEqual(await page.locator('.m5g .m5i').count(), 3);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
+
+test('"Son personas distintas" separa el grupo en un campo por deuda', async () => {
+  const est = JSON.stringify({ cfg: { s0: 500, ok: true }, mov: [
+    { id: 1, n: 'Préstamo Rosa', t: 'G', c: 'Deudas', x: 'Préstamo Rosa', d: '2099-01-10', m: 50, s: 'P' },
+    { id: 2, n: 'Rosa pensión', t: 'G', c: 'Deudas', x: 'Rosa pensión', d: '2099-01-12', m: 60, s: 'P' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`, keepAvisos: true });
+  for (let i = 0; i < 5 && !(await page.locator('.sh.peqs').count()); i++) { if (await page.locator('.sh.avs').count()) await cerrarAvisos(page); else await page.waitForTimeout(200); }
+  assert.strictEqual(await page.locator('.sh.peqs input[data-k]').count(), 1);
+  await page.click('[data-a="peqsep"]');
+  assert.strictEqual(await page.locator('.sh.peqs input[data-k]').count(), 2);
+  assert.strictEqual(await page.locator('.peqg').count(), 0);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
