@@ -1359,3 +1359,28 @@ test('animaciones: el saldo cuenta hasta su nuevo valor y termina exacto; con «
   assert.strictEqual(await b.page.textContent('.hero .big'), 'S/ 900.00');
   await b.ctx.close();
 });
+
+test('Por persona: asignar deudas ya creadas a una persona (sin crear pagos nuevos)', async () => {
+  const est = JSON.stringify({ cfg: { s0: 1000, ok: true }, mov: [
+    { id: 1, g: 5, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 1/2', d: '2099-01-10', m: 100, s: 'P', pe0: 1 },
+    { id: 2, g: 5, n: 'Celular', t: 'G', c: 'Deudas', x: 'Celular · cuota 2/2', d: '2099-02-10', m: 100, s: 'P', pe0: 1 },
+    { id: 3, n: 'Préstamo', t: 'G', c: 'Deudas', x: 'Préstamo', d: '2099-01-20', m: 300, s: 'P', pe0: 1 }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});` });
+  await page.evaluate(() => { ui.av = false; ui.rq = false; ui.peq = null; ui.tab = 'debt'; ui.pg = 'P'; render() });
+  await page.click('[data-a="pasg"]');
+  assert.strictEqual(await page.locator('.sh.pasgs input[data-k]').count(), 2);
+  const n0 = await page.evaluate(() => st.mov.length);
+  await page.click('.sh.pasgs [data-a="pasgok"]');
+  assert.match(await page.textContent('#err'), /persona/);
+  await page.fill('#pasgp', 'Mamá');
+  await page.click('.sh.pasgs [data-a="pasgok"]');
+  assert.match(await page.textContent('#err'), /al menos una deuda/);
+  await page.locator('.pasgr:has-text("Celular") input').check();
+  await page.click('.sh.pasgs [data-a="pasgok"]');
+  assert.strictEqual(await page.locator('.sh').count(), 0);
+  assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.pe || '')), ['Mamá', 'Mamá', '']);
+  assert.strictEqual(await page.evaluate(() => st.mov.length), n0, 'no crea movimientos');
+  assert.match(await page.textContent('.m5g'), /Mamá/);
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});

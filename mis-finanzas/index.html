@@ -429,7 +429,7 @@ h2 .lnk{font-size:13px;font-weight:600;color:var(--ac);text-decoration:none;padd
 .m5seg{display:flex;flex:1;background:#e3e6ee;border-radius:14px;padding:3px}
 .m5seg button{flex:1;border:0;background:none;font:inherit;font-size:13px;font-weight:700;padding:8px 0;border-radius:11px;color:#5a6275}
 .m5seg button.on{background:#fff;color:var(--tx,#0d1220);box-shadow:0 1px 3px #0002}
-.peqr{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid #eef0f4}.peqr input{margin-top:6px}.peqg{background:#f4f6ff;border:1px solid #dfe5ff;border-radius:14px;padding:12px;margin:8px 0;gap:6px}.peqg .row{font-size:14px}.peqg .lb{margin-top:4px}.peqt{font-size:12px;font-weight:700;color:#2f54eb;text-transform:uppercase;letter-spacing:.3px}.peqs2{font-size:13px;color:#2f54eb}.peqg .lnk{align-self:flex-start;margin-top:2px}.m5g{padding:0;overflow:hidden}.m5gh{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer}.m5gh .m5x{flex:1;min-width:0}.m5gb{padding:0 14px 12px}.m5gb .bar{margin-top:0}.m5gb .mut{font-size:12.5px;margin-top:6px}.m5g .m5gl{border-top:1px solid #eef0f4;padding:0 14px}.m5g .m5ch{font-style:normal;color:#7a8294}
+.peqr{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid #eef0f4}.peqr input{margin-top:6px}.pasgr{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line,#eef0f4);cursor:pointer}.pasgr input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:#2f54eb}.pasgr span{display:flex;flex-direction:column;gap:2px}.pasgr small{font-size:12.5px}.peqg{background:#f4f6ff;border:1px solid #dfe5ff;border-radius:14px;padding:12px;margin:8px 0;gap:6px}.peqg .row{font-size:14px}.peqg .lb{margin-top:4px}.peqt{font-size:12px;font-weight:700;color:#2f54eb;text-transform:uppercase;letter-spacing:.3px}.peqs2{font-size:13px;color:#2f54eb}.peqg .lnk{align-self:flex-start;margin-top:2px}.m5g{padding:0;overflow:hidden}.m5gh{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer}.m5gh .m5x{flex:1;min-width:0}.m5gb{padding:0 14px 12px}.m5gb .bar{margin-top:0}.m5gb .mut{font-size:12.5px;margin-top:6px}.m5g .m5gl{border-top:1px solid #eef0f4;padding:0 14px}.m5g .m5ch{font-style:normal;color:#7a8294}
 /* Pantallas pequeñas: los textos largos de una fila se parten y los montos no se salen */
 .row>*{min-width:0}.row>b:first-child{overflow-wrap:anywhere}.row>b:last-child:not(:first-child){flex:none;white-space:nowrap}
 .m5ic{position:relative;width:40px;height:40px;flex:none;border:0;border-radius:13px;background:var(--card,#fff);display:grid;place-items:center;color:#2f54eb}
@@ -1372,12 +1372,12 @@ function porPersona(){const td=todayS(),cm=td.slice(0,7),G={};
   st.mov.filter(v=>v.t==='G'&&v.pe).forEach(v=>{(G[v.pe]=G[v.pe]||[]).push(v)});
   const L=Object.entries(G).map(([p,it])=>{const pend=it.filter(v=>v.s==='P'&&!v.ab).sort((a,b)=>a.d<b.d?-1:1);
     return {p,it,pend,mes:pend.filter(v=>v.d.slice(0,7)<=cm).reduce((a,v)=>a+v.m,0),tot:pend.reduce((a,v)=>a+v.m,0),pag:it.filter(v=>v.s==='R'&&v.d.slice(0,7)===cm).reduce((a,v)=>a+v.m,0)}}).sort((a,b)=>b.mes-a.mes||b.tot-a.tot);
-  if(!L.length)return '<div class="card"><b>Aún no hay pagos con persona</b><p class="mut" style="line-height:1.6">Al crear o editar un gasto (por ejemplo el alquiler o la pensión), escribe en «Para quién» a quién le pagas. Aquí verás cuánto le debes a cada persona este mes y en total.</p><button class="pill" data-a="open" data-v="G">+ Nuevo pago</button></div>';
+  if(!L.length)return '<div class="card"><b>Aún no hay pagos con persona</b><p class="mut" style="line-height:1.6">Al crear o editar un gasto (por ejemplo el alquiler o la pensión), escribe en «Para quién» a quién le pagas. Aquí verás cuánto le debes a cada persona este mes y en total.</p><button class="pill" data-a="pasg" data-v="">+ Asignar deudas a una persona</button></div>';
   return `<div class="card plan"><small class="mut">Por pagar este mes a ${L.length} persona${L.length>1?'s':''}</small><div class="mid">${money(L.reduce((a,o)=>a+o.mes,0))}</div><div class="mut">Ya pagado este mes: ${money(L.reduce((a,o)=>a+o.pag,0))}</div></div>`
    +L.map(o=>{const op=!!ui.gop[o.p],it=o.it.filter(v=>!v.ab).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id-b.id),tot=it.reduce((a,v)=>a+v.m,0),pg=it.filter(v=>v.s==='R').reduce((a,v)=>a+v.m,0);
      let det='';if(op){m5Fecha=true;try{det=it.map(v=>m5item(v)).join('')}finally{m5Fecha=false}}
      return `<div class="card m5g pecard"><div class="m5gh" data-a="m5g" data-v="${esc(o.p)}" role="button" aria-expanded="${op}"><span class="m5k" style="background:#eef2ff;color:#2f54eb"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><div class="m5x"><b>${esc(o.p)}</b><small>${it.length} pago${it.length===1?'':'s'} · este mes ${money(o.mes)}</small></div><div class="m5a"><b>${money(tot-pg)}</b><br><small class="mut">falta</small></div><i class="m5ch">${op?'▾':'▸'}</i></div>
-     <div class="m5gb"><div class="bar sp"><i style="width:${tot?pg/tot*100:0}%;background:var(--ok);border-radius:0"></i></div><div class="mut">Pagado ${money(pg)} de ${money(tot)} · Falta ${money(tot-pg)}</div></div>${op?`<div class="m5gl">${det}<button class="lnk" style="margin:8px 0 12px" data-a="pef" data-v="${esc(o.p)}">Ver en Movimientos</button></div>`:''}</div>`}).join('')}
+     <div class="m5gb"><div class="bar sp"><i style="width:${tot?pg/tot*100:0}%;background:var(--ok);border-radius:0"></i></div><div class="mut">Pagado ${money(pg)} de ${money(tot)} · Falta ${money(tot-pg)}</div></div>${op?`<div class="m5gl">${det}<div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 12px"><button class="lnk" data-a="pasg" data-v="${esc(o.p)}">+ Agregar deudas</button><button class="lnk" data-a="pef" data-v="${esc(o.p)}">Ver en Movimientos</button></div></div>`:''}</div>`}).join('')+'<button class="pill" style="margin-top:4px" data-a="pasg" data-v="">+ Asignar deudas a una persona</button>'}
 function pagos3(){const h=head(),seg=`<div class="seg big2 big3"><button class="${ui.pg!=='F'&&ui.pg!=='P'?'on':''}" data-a="pgt" data-v="D">Deudas</button><button class="${ui.pg==='F'?'on':''}" data-a="pgt" data-v="F">Fijos y suscripciones</button><button class="${ui.pg==='P'?'on':''}" data-a="pgt" data-v="P">Por persona</button></div>`;
   if(ui.pg==='F')return h+seg+fijos();if(ui.pg==='P')return h+seg+porPersona();return h+seg+planDeudas()+strip(debts(),h)}
 
@@ -1525,6 +1525,12 @@ act=function(a,v){
   if(a==='dall'){const L=st.mov.filter(x=>ui.allm||x.d.slice(0,7)===ui.mes);L.forEach(x=>{ui.dop[x.d]=v==='1';if(x.pe)ui.gop[x.pe]=v==='1'});return render()}
   if(a==='pef'){ui.pef=v||null;if(v){ui.tab='mov';ui.allm=true;ui.top=true}return render()}
   if(a==='peo'){ui.peo=ui.peo===v?null:v;return render()}
+  if(a==='pasg'){ui.pasg={pe:v||''};return render()}
+  if(a==='pasgx'){ui.pasg=null;return render()}
+  if(a==='pasgp'){const ch=[...document.querySelectorAll('.pasgs input[data-k]')].filter(i=>i.checked).map(i=>i.dataset.k);ui.pasg={pe:v};render();document.querySelectorAll('.pasgs input[data-k]').forEach(i=>{if(ch.includes(i.dataset.k))i.checked=true});return}
+  if(a==='pasgok'){const pe=String(($('#pasgp')||{}).value||'').trim().slice(0,30),ks=[...document.querySelectorAll('.pasgs input[data-k]:checked')].map(i=>i.dataset.k),e=$('#err');
+    if(!pe){if(e)e.textContent='Escribe o elige a la persona.';return}if(!ks.length){if(e)e.textContent='Marca al menos una deuda.';return}
+    ks.forEach(k=>peqIt(k).forEach(x=>{x.pe=pe;delete x.pe0}));save();ui.pasg=null;ui.gop[pe]=true;pqToast('Listo: '+ks.length+' deuda'+(ks.length===1?'':'s')+' para '+pe);return render()}
   if(a==='opent'){openSheet('G');ui.f.t='T';ui.f.ac='Bancos';ui.f.ac2='Efectivo';return render()}
   if(a==='trsave'){const f=ui.f,m=num(f.m);if(!(m>0)){render();$('#err').textContent='Escribe un monto mayor que cero.';return}
     if(f.ac===f.ac2){render();$('#err').textContent='Elige dos cuentas distintas.';return}
@@ -1620,7 +1626,16 @@ function fsSheet(){const cats=[...new Set(st.mov.filter(v=>ui.allm||v.d.slice(0,
   <span class="m5lb">Periodo</span>${chs('per',[['m','Este mes'],['all','Todos los meses']],ui.allm?'all':'m')}
   <span class="m5lb">Días</span>${chs('dall',[['1','Abrir todos'],['0','Cerrar todos']],'')}
   <button class="pri" data-a="fsx" style="margin-top:16px">Ver ${n} movimiento${n===1?'':'s'}</button>${m5nf()?'<button class="lnk" style="width:100%;margin-top:8px" data-a="fsclr">Quitar filtros</button>':''}</div>`}
-const sheet5=sheet;sheet=function(){if(ui.fs&&!ui.av&&!ui.sheet&&!ui.me)return fsSheet();return sheet5()};
+const sheet5=sheet;sheet=function(){if(ui.fs&&!ui.av&&!ui.sheet&&!ui.me)return fsSheet();if(ui.pasg&&!ui.av&&!ui.sheet&&!ui.me)return pasgSheet();return sheet5()};
+/* Por persona: asignar a una persona deudas que ya existen */
+const pasgList=()=>{const G={};st.mov.filter(v=>v.t==='G'&&v.c==='Deudas'&&!v.ab).forEach(v=>{const k=v.g?'g'+v.g:'x'+v.id;(G[k]=G[k]||{k,n:v.n||v.x,it:[]}).it.push(v)});
+  return Object.values(G).map(o=>({...o,pend:o.it.filter(v=>v.s==='P'),pe:(o.it.find(v=>v.pe)||{}).pe||''})).filter(o=>o.pend.length).sort((a,b)=>a.n.localeCompare(b.n))};
+function pasgSheet(){const L=pasgList(),P=PERS(),pe=ui.pasg.pe||'';
+  return `<div class="ov" data-a="pasgx"></div><div class="sh pasgs"><h3>Asignar deudas a una persona</h3><p class="mut" style="margin:-4px 0 10px">Elige la persona y marca las deudas que ya tienes creadas.</p>
+  <span class="lb">Persona</span><input id="pasgp" maxlength="30" list="pasgl" placeholder="Ej. Mamá, Juan, banco" value="${esc(pe)}">${P.length?`<datalist id="pasgl">${P.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><div class="chips one">${P.map(x=>`<button class="chip ${x===pe?'on':''}" data-a="pasgp" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
+  <span class="lb">Deudas</span>${L.length?L.map(o=>`<label class="pasgr"><input type="checkbox" data-k="${o.k}" ${pe&&o.pe===pe?'checked':''}><span><b>${esc(o.n)}</b><small class="mut">${o.pend.length} pago${o.pend.length===1?'':'s'} pendiente${o.pend.length===1?'':'s'} · ${money(o.pend.reduce((a,v)=>a+v.m,0))}${o.pe?' · ahora: '+esc(o.pe):''}</small></span></label>`).join(''):'<div class="mut">No tienes deudas con pagos pendientes.</div>'}
+  <div id="err" class="neg" style="min-height:18px;margin-top:6px"></div><button class="pri" data-a="pasgok">Guardar</button></div>`}
+window.pasgList=pasgList;
 const act5=act;act=function(a,v){
   if(a==='mop'){ui.mo=ui.mo===+v?null:+v;ui.arm=null;return render()}
   if(a==='mqo'){ui.qo=!(ui.qo||ui.q);if(!ui.qo)ui.q='';render();if(ui.qo){const i=document.getElementById('mq');if(i)i.focus()}return}
