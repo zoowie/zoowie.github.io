@@ -1671,7 +1671,7 @@ render();
 (()=>{if(typeof render!=='function'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
 const NUMS='.hero .big,.acc b,.today .mid,.tile b,.card.plan .mid,.m5gh .m5a b,.card .row>b:last-child,.mid';
 const parse=t=>{const m=String(t).replace(/\s/g,'').match(/^([−+-]?)S\/([\d,]+\.\d\d)$/)||String(t).replace(/\s/g,'').match(/^([−+-]?)()([\d,]+\.\d\d)$/);if(!m)return null;const n=parseFloat((m[3]||m[2]).replace(/,/g,''));return m[1]&&m[1]!=='+'?-n:n};
-let prevTab=null,prevNums={},prevBars={},prevS=null,prevIds=null,prevSh='',prevBadge=null,prevOpen=new Set(),first=true;
+let prevMes=null,prevTab=null,prevNums={},prevBars={},prevS=null,prevIds=null,prevSh='',prevBadge=null,prevOpen=new Set(),first=true;
 const CT='.card,.acc,.tile,.item,.m5gh,.m5w';
 const lab=el=>{const c=el.closest(CT);if(!c)return '';const t=c.querySelector('b,span,small');return (t?t.textContent:'').replace(/ · (pagada|siguiente)/g,'').trim().slice(0,40)};
 const idx=(el,sel)=>{const c=el.closest(CT);return c?[...c.querySelectorAll(sel)].indexOf(el):0};
@@ -1693,8 +1693,10 @@ render=function(){const before=snap(),S={};st.mov.forEach(v=>S[v.id]=v.s);const 
     Object.assign(prevNums,before.N);Object.assign(prevBars,before.B);
     NUMS.split(',').forEach(sel=>document.querySelectorAll('#app '+sel).forEach((el,i)=>{const k=key(el,i,sel),v=parse(el.textContent);if(v===null)return;
       const o=first&&ui.tab==='home'&&el.matches('.hero .big,.acc b,.today .mid')?0:prevNums[k];if(o!==undefined&&Math.abs(o-v)>.004)count(el,o,v,1000);prevNums[k]=v}));
+    const mesC=prevMes!==null&&prevMes!==ui.mes&&prevTab===ui.tab;
     document.querySelectorAll('#app .bar i').forEach((el,i)=>{const k=ui.tab+'|'+lab(el)+'|'+idx(el,'.bar i'),w=el.style.width,o=prevBars[k]!==undefined?prevBars[k]:(prevTab!==ui.tab?'0%':undefined);
-      if(o!==undefined&&o!==w){el.style.transition='none';el.style.width=o;void el.offsetWidth;el.style.transition='';requestAnimationFrame(()=>{el.style.width=w})}prevBars[k]=w});
+      if(mesC){el.style.transition='none';el.style.width='0%';void el.offsetWidth;el.style.transition='width .5s cubic-bezier(.22,1,.36,1)';requestAnimationFrame(()=>{el.style.width=w});setTimeout(()=>{el.style.transition=''},600)}
+      else if(o!==undefined&&o!==w){el.style.transition='none';el.style.width=o;void el.offsetWidth;el.style.transition='';requestAnimationFrame(()=>{el.style.width=w})}prevBars[k]=w});prevMes=ui.mes;
     if(prevS){document.querySelectorAll('#app [data-a="mop"]').forEach(el=>{const id=el.dataset.v,w=el.closest('.m5w');if(!(id in prevS))w.classList.add('anx-new');else if(prevS[id]==='P'&&S[id]==='R')w.classList.add('anx-paid')});
       const paidDebt=st.mov.some(v=>prevS[v.id]==='P'&&v.s==='R'&&v.c==='Deudas'&&!st.mov.some(x=>x.g&&x.g===v.g&&x.s==='P'));
       if(paidDebt&&ui.tab==='debt')setTimeout(()=>confetti(innerWidth/2,innerHeight*.45),600)}
