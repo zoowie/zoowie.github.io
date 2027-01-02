@@ -451,7 +451,7 @@ h2 .lnk{font-size:13px;font-weight:600;color:var(--ac);text-decoration:none;padd
 .m5dots{display:flex;gap:3px;margin-top:4px}.m5dots i{width:7px;height:7px;border-radius:50%;background:#e5484d}.m5dots i.p{background:#c3c9d6}.m5dots i.g{background:#1c8a3a}
 .m5tot{text-align:right;font-size:13px;font-weight:800;white-space:nowrap;line-height:1.45}
 .m5ch{color:#9aa3b8;font-size:12px;width:12px;font-style:normal}
-.card.m5c{padding:2px 12px;margin-top:2px}.card.m5c[hidden]{display:none}
+.card.m5c{padding:2px 12px;margin-top:2px}.card.m5c[hidden]{display:none}.m5d:not(.cl){background:var(--card,#fff);border-radius:18px 18px 0 0;padding:10px 12px;margin:14px 0 0!important;box-shadow:var(--sh)}.m5d:not(.cl) .m5b{background:#f1f3f8}.m5d:not(.cl)+.card.m5c{margin-top:0;border-radius:0 0 18px 18px;border-top:1px solid #e6e9f0;margin-bottom:14px;padding:2px 12px}
 .m5i{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid #eef0f4;cursor:pointer}
 .m5w:last-child .m5i{border-bottom:0}
 .m5w.op{background:#f5f7ff;margin:0 -12px;padding:0 12px;border-radius:14px}
@@ -1336,9 +1336,10 @@ function porPersona(){const td=todayS(),cm=td.slice(0,7),G={};
     return {p,it,pend,mes:pend.filter(v=>v.d.slice(0,7)<=cm).reduce((a,v)=>a+v.m,0),tot:pend.reduce((a,v)=>a+v.m,0),pag:it.filter(v=>v.s==='R'&&v.d.slice(0,7)===cm).reduce((a,v)=>a+v.m,0)}}).sort((a,b)=>b.mes-a.mes||b.tot-a.tot);
   if(!L.length)return '<div class="card"><b>Aún no hay pagos con persona</b><p class="mut" style="line-height:1.6">Al crear o editar un gasto (por ejemplo el alquiler o la pensión), escribe en «Para quién» a quién le pagas. Aquí verás cuánto le debes a cada persona este mes y en total.</p><button class="pill" data-a="open" data-v="G">+ Nuevo pago</button></div>';
   return `<div class="card plan"><small class="mut">Por pagar este mes a ${L.length} persona${L.length>1?'s':''}</small><div class="mid">${money(L.reduce((a,o)=>a+o.mes,0))}</div><div class="mut">Ya pagado este mes: ${money(L.reduce((a,o)=>a+o.pag,0))}</div></div>`
-   +L.map(o=>{const ab=ui.peo===o.p,nx=o.pend.slice(0,ab?99:3);return `<div class="card pecard"><div class="row"><b><span class="pe" style="font-size:14px">${esc(o.p)}</span></b><b>${money(o.mes)}</b></div>
-   <div class="mut">Este mes por pagar · ${o.pend.length} pago${o.pend.length===1?'':'s'} pendiente${o.pend.length===1?'':'s'} en total (${money(o.tot)})${o.pag?' · pagado este mes '+money(o.pag):''}</div>
-   ${nx.map(dueItem).join('')}${o.pend.length>3?`<button class="lnk" data-a="peo" data-v="${esc(o.p)}">${ab?'Ver menos':'Ver los '+o.pend.length+' pagos'}</button>`:''}<button class="lnk" data-a="pef" data-v="${esc(o.p)}">Ver en Movimientos</button></div>`}).join('')}
+   +L.map(o=>{const op=!!ui.gop[o.p],it=o.it.filter(v=>!v.ab).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id-b.id),tot=it.reduce((a,v)=>a+v.m,0),pg=it.filter(v=>v.s==='R').reduce((a,v)=>a+v.m,0);
+     let det='';if(op){m5Fecha=true;try{det=it.map(v=>m5item(v)).join('')}finally{m5Fecha=false}}
+     return `<div class="card m5g pecard"><div class="m5gh" data-a="m5g" data-v="${esc(o.p)}" role="button" aria-expanded="${op}"><span class="m5k" style="background:#eef2ff;color:#2f54eb"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><div class="m5x"><b>${esc(o.p)}</b><small>${it.length} pago${it.length===1?'':'s'} · este mes ${money(o.mes)}</small></div><div class="m5a"><b>${money(tot-pg)}</b><br><small class="mut">falta</small></div><i class="m5ch">${op?'▾':'▸'}</i></div>
+     <div class="m5gb"><div class="bar sp"><i style="width:${tot?pg/tot*100:0}%;background:var(--ok);border-radius:0"></i></div><div class="mut">Pagado ${money(pg)} de ${money(tot)} · Falta ${money(tot-pg)}</div></div>${op?`<div class="m5gl">${det}<button class="lnk" style="margin:8px 0 12px" data-a="pef" data-v="${esc(o.p)}">Ver en Movimientos</button></div>`:''}</div>`}).join('')}
 function pagos3(){const h=head(),seg=`<div class="seg big2 big3"><button class="${ui.pg!=='F'&&ui.pg!=='P'?'on':''}" data-a="pgt" data-v="D">Deudas</button><button class="${ui.pg==='F'?'on':''}" data-a="pgt" data-v="F">Fijos y suscripciones</button><button class="${ui.pg==='P'?'on':''}" data-a="pgt" data-v="P">Por persona</button></div>`;
   if(ui.pg==='F')return h+seg+fijos();if(ui.pg==='P')return h+seg+porPersona();return h+seg+planDeudas()+strip(debts(),h)}
 
@@ -1556,17 +1557,11 @@ function m5day(d,L){const td=todayS(),o=dOpen(d)||!!m5norm(ui.q).trim(),inn=L.fi
   if(o)return `<div class="m5d dayh" data-a="dtog" data-v="${d}" role="button" aria-expanded="true"><div class="m5b${hoy?' hoy':''}"><small>${hoy?'Hoy':M5DS[w]}</small><b>${+d.slice(8)}</b></div><div class="m5t"><b>${cap(DIAS[w])}</b><small>${nm}</small></div>${tot}<i class="m5ch">▾</i></div><div class="card m5c dayc">${L.map(m5item).join('')}</div>`;
   return `<div class="m5d cl dayh" data-a="dtog" data-v="${d}" role="button" aria-expanded="false"><div class="m5b${hoy?' hoy':''}"><small>${hoy?'Hoy':M5DS[w]}</small><b>${+d.slice(8)}</b></div><div class="m5t"><b>${nm}</b><div class="m5dots">${L.slice(0,8).map(x=>`<i class="${x.s==='P'?'p':x.t==='I'?'g':''}"></i>`).join('')}</div></div>${tot}<i class="m5ch">▸</i></div><div class="card m5c dayc" hidden></div>`}
 let m5Fecha=false;
-function m5grupo(pe,L){const op=!!ui.gop[pe],tot=L.reduce((a,v)=>a+v.m,0),pg=L.filter(v=>v.s==='R').reduce((a,v)=>a+v.m,0),np=L.filter(v=>v.s==='R').length;
-  let it='';if(op){m5Fecha=true;try{it=L.map(v=>m5item(v)).join('')}finally{m5Fecha=false}}
-  return `<div class="card m5g"><div class="m5gh" data-a="m5g" data-v="${esc(pe)}" role="button" aria-expanded="${op}"><span class="m5k" style="background:#eef2ff;color:#2f54eb"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><div class="m5x"><b>${esc(pe)}</b><small>${L.length} pagos · ${np} pagado${np===1?'':'s'}</small></div><div class="m5a"><b class="neg">−${money(tot).replace('S/ ','')}</b></div><i class="m5ch">${op?'▾':'▸'}</i></div>
-  <div class="m5gb"><div class="bar sp"><i style="width:${tot?pg/tot*100:0}%;background:var(--ok);border-radius:0"></i></div><div class="mut">Pagado ${money(pg)} · Falta ${money(tot-pg)}</div></div>${op?`<div class="m5gl">${it}</div>`:''}</div>`}
-function m5body(){let l=m5list();let h='',ym='',D={},ord=[];
-  if(!m5norm(ui.q).trim()&&!ui.pef){const C={};l.forEach(v=>{if(v.t==='G'&&v.pe)(C[v.pe]=C[v.pe]||[]).push(v)});const K=Object.keys(C).filter(k=>C[k].length>1).sort((a,b)=>a.localeCompare(b));
-    if(K.length){h+='<h2>Pagos agrupados por persona</h2>'+K.map(k=>m5grupo(k,C[k].slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id-b.id))).join('');l=l.filter(v=>!(v.t==='G'&&v.pe&&C[v.pe].length>1));if(l.length)h+='<h2>Por día</h2>'}}
+function m5body(){const l=m5list();let h='',ym='',D={},ord=[];
   l.forEach(v=>{if(!D[v.d]){D[v.d]=[];ord.push(v.d)}D[v.d].push(v)});
   const multi=ui.allm||m5norm(ui.q).trim();
   ord.forEach(d=>{if(multi&&d.slice(0,7)!==ym){ym=d.slice(0,7);h+=`<h2>${cap(ml(ym))}</h2>`}h+=m5day(d,D[d])});
-  if(!l.length&&!h)h+='<div class="card"><span class="mut">'+(ui.q?'No encontré movimientos con «'+esc(ui.q)+'».':st.mov.length?'No hay movimientos con este filtro.':'Aún no hay movimientos. Usa el botón + para agregar ingresos, gastos o cuotas.')+'</span></div>';
+  if(!l.length)h+='<div class="card"><span class="mut">'+(ui.q?'No encontré movimientos con «'+esc(ui.q)+'».':st.mov.length?'No hay movimientos con este filtro.':'Aún no hay movimientos. Usa el botón + para agregar ingresos, gastos o cuotas.')+'</span></div>';
   return h}
 const M5SVG={q:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',f:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>'};
 function movs3(){const nf=m5nf(),qo=ui.qo||ui.q;

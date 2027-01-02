@@ -1298,7 +1298,7 @@ test('deudas sin persona: una sola ventana "¿A quién le pagas estas deudas?"; 
   await ctx.close();
 });
 
-test('deudas que parecen de la misma persona: un solo campo para todas; Movimientos las agrupa plegadas con barra', async () => {
+test('deudas que parecen de la misma persona: un solo campo para todas; Pagos > Por persona las agrupa plegadas con barra', async () => {
   const YM0 = HOYS.slice(0, 7);
   const est = JSON.stringify({ cfg: { s0: 2000, ok: true }, mov: [
     { id: 1, n: 'Préstamo de mamá', t: 'G', c: 'Deudas', x: 'Préstamo de mamá', d: YM0 + '-10', m: 200, s: 'P' },
@@ -1313,9 +1313,12 @@ test('deudas que parecen de la misma persona: un solo campo para todas; Movimien
   await page.click('.sh.peqs [data-a="peqok"]');
   assert.deepStrictEqual(await page.evaluate(() => st.mov.map(v => v.pe || '')), ['Mamá', 'Mamá', 'Mamá', '']);
   await page.click('.tabs button[data-v="mov"]');
+  assert.strictEqual(await page.locator('.m5g').count(), 0, 'Movimientos no agrupa por persona');
+  await page.click('.tabs button[data-v="debt"]');
+  await page.click('[data-a="pgt"][data-v="P"]');
   assert.strictEqual(await page.locator('.m5g').count(), 1);
   const t = await page.textContent('.m5g');
-  assert.match(t, /Mamá/); assert.match(t, /Pagado S\/ 150\.00 · Falta S\/ 350\.00/);
+  assert.match(t, /Mamá/); assert.match(t, /Pagado S\/ 150\.00 de S\/ 500\.00 · Falta S\/ 350\.00/);
   assert.strictEqual(await page.locator('.m5g .m5i').count(), 0, 'plegado al inicio');
   await page.click('.m5gh');
   assert.strictEqual(await page.locator('.m5g .m5i').count(), 3);
