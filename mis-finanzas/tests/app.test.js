@@ -26,7 +26,7 @@ test.before(async () => {
 test.after(async () => { await browser.close(); server.close(); });
 
 async function open(opts = {}) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, ...(opts.device ? devices[opts.device] : {}) });
+  const ctx = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: true, reducedMotion: opts.motion ? 'no-preference' : 'reduce', ...(opts.device ? devices[opts.device] : {}) });
   const page = await ctx.newPage();
   if (opts.clock) { await page.clock.install(); await page.addInitScript(() => { window.GS_MAX_TEST = 2e9; }); } // con reloj simulado, los saltos de 15 min no son esperas reales de la red
   if (opts.init) await page.addInitScript(opts.init);
@@ -1338,4 +1338,24 @@ test('"Son personas distintas" separa el grupo en un campo por deuda', async () 
   assert.strictEqual(await page.locator('.peqg').count(), 0);
   assert.deepStrictEqual(errors, []);
   await ctx.close();
+});
+
+test('animaciones: el saldo cuenta hasta su nuevo valor y termina exacto; con «reducir movimiento» no se anima', async () => {
+  const est = JSON.stringify({ cfg: { s0: 1000, ok: true }, mov: [{ id: 1, n: 'Luz', t: 'G', c: 'Servicios', x: 'Luz', d: HOYS, m: 100, s: 'P' }], ts: 1 });
+  const { ctx, page, errors } = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});`, motion: true });
+  await page.evaluate(() => { ui.av = false; ui.rq = false; ui.peq = null; render() });
+  await page.waitForTimeout(2200);
+  assert.strictEqual(await page.textContent('.hero .big'), 'S/ 1,000.00');
+  await page.evaluate(() => act('tog', '1'));
+  await page.waitForTimeout(120);
+  assert.ok(await page.locator('.hero .big.anx-dn').count(), 'el saldo se anima al bajar');
+  await page.waitForTimeout(2000);
+  assert.strictEqual(await page.textContent('.hero .big'), 'S/ 900.00');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+  const b = await open({ init: `localStorage.setItem('cf_app_v1', ${JSON.stringify(est)});` });
+  await b.page.evaluate(() => { ui.av = false; ui.rq = false; ui.peq = null; act('tog', '1') });
+  assert.strictEqual(await b.page.locator('.anx-num').count(), 0);
+  assert.strictEqual(await b.page.textContent('.hero .big'), 'S/ 900.00');
+  await b.ctx.close();
 });
